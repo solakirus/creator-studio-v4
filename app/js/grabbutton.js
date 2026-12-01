@@ -72,7 +72,7 @@
       return b;
     }
     var stopB = btn('Stop', false), copyB = btn('Copy links', true), dlB = btn('Download .txt', false), closeB = btn('Close', false);
-    copyB.style.display = dlB.style.display = closeB.style.display = 'none';
+    dlB.style.display = closeB.style.display = 'none';
     row.appendChild(stopB); row.appendChild(copyB); row.appendChild(dlB); row.appendChild(closeB);
     box.appendChild(head); box.appendChild(count); box.appendChild(note); box.appendChild(row);
     document.body.appendChild(box);
@@ -82,7 +82,7 @@
     box.__stop = stopB.onclick;
     copyB.onclick = function(){
       var t = text();
-      var ok = function(){ copyB.textContent = 'Copied ✓'; note.textContent = 'Now: Creator Studio → Swipe → Import → Your saves → paste.'; };
+      var ok = function(){ copyB.textContent = 'Copied ' + found.size + ' ✓'; setTimeout(function(){ if (!done) copyB.textContent = 'Copy ' + found.size + ' so far'; }, 2500); note.textContent = 'Now: Creator Studio → Swipe → Import → Your saves → paste.'; };
       var fallback = function(){
         var ta = document.createElement('textarea');
         ta.value = t; ta.setAttribute('style', 'position:fixed;left:-9999px');
@@ -106,6 +106,7 @@
       head.textContent = (stopped ? 'Stopped — ' : 'Done — ') + found.size + ' link' + (found.size === 1 ? '' : 's');
       note.textContent = found.size ? 'Copy them, or save them as a file.' : 'No video links found on this page. Open your Saved page (or TikTok Favorites tab) and click again.';
       stopB.style.display = 'none';
+      copyB.textContent = 'Copy links';
       copyB.style.display = dlB.style.display = found.size ? '' : 'none';
       closeB.style.display = '';
       box.__stop = function(){ box.remove(); };
@@ -116,6 +117,7 @@
       if (stopped || i++ > 3000) return finish();
       look();
       count.textContent = String(found.size);
+      if (!done && copyB.textContent.indexOf('✓') < 0) copyB.textContent = 'Copy ' + found.size + ' so far';
       window.scrollBy(0, Math.round(window.innerHeight * 0.9));
       setTimeout(function(){
         look();

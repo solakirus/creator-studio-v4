@@ -47,6 +47,7 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
   await p.evaluate(GB.src);
   await p.waitForTimeout(1500);
   ok(await p.isVisible('#__cs4grab'), 'the box opens in the corner');
+  ok(/Copy \d+ so far/.test(await p.textContent('#__cs4grab')), 'Copy works while it is still going');
   await p.waitForSelector('#__cs4grab >> text=Done', { timeout: 120000 });
   const head = await p.textContent('#__cs4grab');
   ok(new RegExp(`Done — ${N} links`).test(head), `every link found (${N}) though the page drops rows`, head.slice(0, 40));
