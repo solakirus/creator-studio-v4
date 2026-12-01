@@ -1029,10 +1029,29 @@
 
   function openSavesImport(after, onTick, onEnd){
     const esc = t => U.esc(t);
+    const canPull = !!(window.CS3Lib && CS3Lib.pullSaves);
+    const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
     App.sheet(`<h2>Import your saves</h2>
-      <p style="margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.55">None of the apps let another app
+      ${canPull ? `<div class="si-pull">
+        <p style="margin:0 0 8px;font-size:14px;line-height:1.55"><b>Fastest: pull them from your accounts.</b>
+          The app opens your saves while you're signed in, scrolls to the end and keeps every video link — minutes, no waiting for a download.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn-sm" data-pull="facebook">Facebook Saved</button>
+          <button class="btn-sm" data-pull="instagram">Instagram Saved</button>
+          <button class="btn-sm" data-pull="tiktok">TikTok Favorites</button>
+          <button class="btn-sm" data-pullstop style="display:none">Stop</button>
+        </div>
+        <div id="si-handle" hidden style="margin-top:8px"><label for="si-h" style="font-size:13px;color:var(--muted)">Your @name on <span data-hsite></span></label>
+          <input id="si-h" class="fld" placeholder="@yourname" style="width:100%;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--cream)"></div>
+        <p id="si-pline" class="hintline" style="margin:8px 0 0"></p>
+      </div>
+      <p style="margin:14px 0 12px;color:var(--muted);font-size:14px;line-height:1.55">Or use the data download: ask for it,
+        wait for the email, then pick the zip here — straight from Downloads, no unzipping.</p>`
+      : `<p style="margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.55">None of the apps let another app
         read your saves, but each one gives them to you in a data download. Ask for it, wait for the email,
-        then pick the zip here — straight from Downloads, no unzipping.</p>
+        then pick the zip here — straight from Downloads, no unzipping.
+        <br><b>Faster:</b> on the laptop or Mint app, “Pull my saves” reads them straight from your accounts in minutes.</p>`}
       ${Object.values(HOWTO).map(h => `<details class="si-how"><summary>How to get it from ${h.n}</summary>
         <p>${h.steps}</p></details>`).join('')}
       <div class="field" style="margin-top:14px"><label for="si-file">Pick the zip (or the files from inside it)</label>
@@ -1043,18 +1062,8 @@
       const fileIn = sh.querySelector('#si-file'), sum = sh.querySelector('#si-sum'), go = sh.querySelector('[data-go]');
       let fresh = [], busy = false;
 
-      fileIn.addEventListener('change', async () => {
-        const files = fileIn.files;
-        if(!files || !files.length) return;
-        sum.innerHTML = `<p class="hintline">Reading ${files.length > 1 ? files.length + ' files' : esc(files[0].name)}…</p>`;
-        go.disabled = true;
-        let res;
-        try { res = await SwipeImport.read(files); }
-        catch(err){
-          console.error(err);
-          sum.innerHTML = `<p class="hintline" style="color:var(--red)">${esc(err.message || "Couldn't read that")}</p>`;
-          return;
-        }
+      /* the found saves (from a data download or a pull) → what's new, and the Add button */
+      async function showFound(res){
         const existing = await all();
         const seen = new Set(existing.map(x => urlKey(x.url)).filter(Boolean));
         fresh = res.items.filter(it => !seen.has(it.key));
@@ -1079,7 +1088,66 @@
         </div>`;
         go.disabled = !fresh.length;
         go.textContent = fresh.length ? `Add ${fresh.length} to the Inbox` : 'Nothing new';
+      }
+
+      fileIn.addEventListener('change', async () => {
+        const files = fileIn.files;
+        if(!files || !files.length) return;
+        sum.innerHTML = `<p class="hintline">Reading ${files.length > 1 ? files.length + ' files' : esc(files[0].name)}…</p>`;
+        go.disabled = true;
+        let res;
+        try { res = await SwipeImport.read(files); }
+        catch(err){
+          console.error(err);
+          sum.innerHTML = `<p class="hintline" style="color:var(--red)">${esc(err.message || "Couldn't read that")}</p>`;
+          return;
+        }
+        await showFound(res);
       });
+
+      /* Pull my saves: the laptop app reads them from the site itself */
+      const pline = sh.querySelector('#si-pline'), hbox = sh.querySelector('#si-handle'), hin = sh.querySelector('#si-h');
+      const stopBtn = sh.querySelector('[data-pullstop]');
+      let pulling = false, pulled = [], offLine = null;
+      async function pull(site){
+        if(pulling) return;
+        pulling = busy = true;
+        sh.querySelectorAll('[data-pull]').forEach(b => b.disabled = true);
+        stopBtn.style.display = ''; go.disabled = true;
+        const name = HOWTO[site].n;
+        pline.style.color = '';
+        pline.textContent = `Opening ${name}… if a window asks you to sign in, do that once — the app remembers it.`;
+        offLine = CS3Lib.onSaves(l => { pline.textContent = String(l).trim(); });
+        const handle = site === 'facebook' ? '' : (hbox.hidden ? lsGet('cs4-saves-handle-' + site) : hin.value.trim());
+        if(handle && !hbox.hidden) lsSet('cs4-saves-handle-' + site, handle.replace(/^@/, ''));
+        let r;
+        try { r = await CS3Lib.pullSaves({ site, handle }); } catch(err){ r = { ok:false, why: err.message }; }
+        offLine && offLine(); offLine = null;
+        pulling = busy = false;
+        sh.querySelectorAll('[data-pull]').forEach(b => b.disabled = false);
+        stopBtn.style.display = 'none';
+        if(!r || !r.ok){
+          pline.style.color = 'var(--red)';
+          pline.textContent = (r && r.why) || "Couldn't read your saves";
+          if(r && r.needHandle){ hbox.hidden = false; sh.querySelector('[data-hsite]').textContent = name; hbox.dataset.site = site; hin.focus(); }
+          return;
+        }
+        const items = SwipeImport.merge((r.links || []).map(l => {
+          const c = SwipeImport.classify(l.url);
+          return c && { ...c, savedAt:0, author:'', collection:'' };
+        }).filter(Boolean)).map(({ collections, ...it }) => ({ ...it, collection:'' }));
+        pulled = SwipeImport.merge(pulled.concat(items));
+        pline.textContent = `${r.stopped ? 'Stopped — ' : '✓ '}${items.length} video link${items.length === 1 ? '' : 's'} from ${name}` +
+          (pulled.length > items.length ? ` · ${pulled.length} pulled in all` : '') + '. Pull another site too, or add them below.';
+        if(!pulled.length){ sum.innerHTML = `<p class="hintline" style="color:var(--red)">No saved videos found on ${esc(name)}.</p>`; return; }
+        await showFound({ items: pulled, files: [] });
+      }
+      sh.querySelectorAll('[data-pull]').forEach(b => b.addEventListener('click', () => {
+        const site = b.dataset.pull;
+        if(hbox.dataset.site && hbox.dataset.site !== site) hbox.hidden = true;
+        pull(site);
+      }));
+      if(stopBtn) stopBtn.addEventListener('click', () => { CS3Lib.stopSaves(); pline.textContent = 'Stopping — keeping what was found…'; });
 
       sh.addEventListener('click', async e => {
         if(e.target.closest('[data-cancel]')) return busy ? null : App.closeSheet();

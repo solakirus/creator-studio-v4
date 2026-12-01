@@ -92,6 +92,10 @@ contextBridge.exposeInMainWorld('CS3Lib', {
   grabSignedIn: url => ipcRenderer.invoke('cs3:grab-signedin', url),
   /* v4: just start→end of a video for a shot's reference (refclip.js) */
   refGrab: o => ipcRenderer.invoke('cs4:ref-grab', o),
+  /* v4: Pull my saves — saved video links from Facebook, Instagram, TikTok */
+  pullSaves: o => ipcRenderer.invoke('cs4:saves-pull', o),
+  stopSaves: () => ipcRenderer.invoke('cs4:saves-stop'),
+  onSaves: cb => { if (typeof cb !== 'function') return () => {}; const h = (e, v) => { try { cb(v); } catch (err) {} }; ipcRenderer.on('cs4:saves-line', h); return () => ipcRenderer.removeListener('cs4:saves-line', h); },
   onGrab: (kind, cb) => { const s = grabListeners[kind]; if (s && typeof cb === 'function') { s.add(cb); return () => s.delete(cb); } return () => {}; }
 });
 

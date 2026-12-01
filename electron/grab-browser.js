@@ -656,5 +656,130 @@ async function pageLinks(job, url) {
   } catch (e) { return null; } finally { try { win.destroy(); } catch (e) {} }
 }
 
-module.exports = { available, grabPage, pageLinks, postLinks, postTitle, profileHandle, ownedBy, signedIn, isSignedIn, fresh, importCookies, toJar, pasteSignIn, cookieFile, mediaIn, rank, kindOf, challenged,
+/* v4: Pull my saves — every saved video link from your own Facebook Saved,
+   Instagram Saved and TikTok Favorites, straight from the site while you're
+   signed in, in minutes instead of waiting days for a data download.
+
+   The app's window (the same signed-in profile the grabber uses) opens the
+   saves page, scrolls to the very bottom by itself and keeps every post link
+   it passes (these lists drop rows as they scroll, so it looks after every
+   step, not once at the end). Nothing is downloaded: it hands back links,
+   and the Swipe tab sorts them (SwipeImport.classify) and skips the ones
+   you already have. Stop keeps what was found so far. */
+const SAVES_ROUNDS = 2500;           /* scroll steps at most: thousands of saves */
+const SAVES_STUCK = 6;               /* steps at the bottom with nothing new before it's done */
+const SAVES_MAX = 10000;
+const SAVE_LINK = {
+  facebook: u => /(^|\.)(facebook\.com|fb\.watch)$/.test(hostOf(u)) && !/\/saved\b/.test(u) &&
+    (/[?&]v=\d/.test(u) || /\/(watch|reel|reels|videos|posts|permalink\.php|story\.php|photo|share\/[rvp]|groups\/[^/]+\/(posts|permalink))/i.test(u) || hostOf(u) === 'fb.watch'),
+  instagram: u => /(^|\.)instagram\.com$/.test(hostOf(u)) && /\/(p|reel|reels|tv)\/[\w-]{5,}/.test(u),
+  tiktok: u => /(^|\.)tiktok\.com$/.test(hostOf(u)) && /\/video\/\d{6,}/.test(u)
+};
+const SAVE_SITE = { facebook: 'https://www.facebook.com/', instagram: 'https://www.instagram.com/', tiktok: 'https://www.tiktok.com/' };
+/* your own @handle, read from the signed-in page (Instagram and TikTok keep
+   your saves on your profile) */
+const MY_HANDLE = {
+  instagram: `(() => {
+    const a = [...document.querySelectorAll('a[href]')].find(a => /^profile$/i.test((a.textContent || '').trim()) || /profile picture/i.test((a.querySelector('img') || {}).alt || '') && a.closest('nav,[role=navigation],div[class]'));
+    const m = a && /^\\/([\\w.]+)\\/?$/.exec(new URL(a.href, location.href).pathname);
+    return m ? m[1] : '';
+  })()`,
+  tiktok: `(() => {
+    try {
+      const el = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+      const d = el && JSON.parse(el.textContent);
+      const u = d && d.__DEFAULT_SCOPE__ && d.__DEFAULT_SCOPE__['webapp.app-context'] && d.__DEFAULT_SCOPE__['webapp.app-context'].user;
+      if (u && u.uniqueId) return u.uniqueId;
+    } catch (e) {}
+    const a = document.querySelector('a[data-e2e="nav-profile"]') || [...document.querySelectorAll('a[href^="/@"]')].find(a => /^profile$/i.test((a.textContent || '').trim()));
+    const m = a && /^\\/@([\\w.-]+)/.exec(a.getAttribute('href') || '');
+    return m ? m[1] : '';
+  })()`
+};
+/* TikTok: your Favorites are a tab on your profile, with no address of their own */
+const TT_FAV_TAB = `(() => {
+  const t = document.querySelector('[data-e2e="favorites-tab"]') ||
+    [...document.querySelectorAll('[role=tab],p,span,div')].find(x => /^favou?rites$/i.test((x.textContent || '').trim()) && x.children.length <= 1);
+  if (!t) return false;
+  (t.closest('[role=tab]') || t).click();
+  return true;
+})()`;
+
+async function savedLinks(job, site, o) {
+  o = o || {};
+  const keepIt = SAVE_LINK[site];
+  if (!keepIt) return { ok: false, why: 'Unknown site' };
+  const home = SAVE_SITE[site], name = siteName(home);
+  const ses = session();
+  let win = makeWindow(ses);
+  try {
+    job.emit(`Opening ${name}…`);
+    if (!(await open(win, home, job))) return { ok: false, why: `Couldn't open ${name}` };
+    if (!(await signedIn(ses, home))) {
+      if (!(await signInPage(win, ses, home, job))) return { ok: false, why: `Not signed in to ${name}` };
+      try { await win.loadURL(home); } catch (e) {}
+      await wait(3000);
+    }
+
+    let url = home + 'saved/';
+    if (site !== 'facebook') {
+      let handle = String(o.handle || '').replace(/^@/, '').trim();
+      if (!handle) {
+        for (let i = 0; i < 8 && !handle; i++) {
+          try { handle = await win.webContents.executeJavaScript(MY_HANDLE[site]); } catch (e) {}
+          if (!handle) await wait(1000);
+        }
+      }
+      if (!handle) return { ok: false, why: `Couldn't tell which ${name} account is yours — type your @name and try again`, needHandle: true };
+      url = site === 'instagram' ? `https://www.instagram.com/${handle}/saved/all-posts/` : `https://www.tiktok.com/@${handle}`;
+      job.emit(`  your account: @${handle}`);
+    }
+
+    job.emit(`Opening your ${site === 'tiktok' ? 'Favorites' : 'Saved'}…`);
+    if (win.__shown) win = await fresh(win, ses, url);
+    else { try { await win.loadURL(url); } catch (e) {} await wait(3000); }
+    if (await isWalled(win)) {
+      if (await signIn(win, url, job) === false) return { ok: false, why: `Not signed in to ${name}` };
+      win = await fresh(win, ses, url);
+    }
+    if (site === 'tiktok') {
+      let clicked = false;
+      for (let i = 0; i < 15 && !clicked && !job.stopped; i++) {
+        try { clicked = await win.webContents.executeJavaScript(TT_FAV_TAB); } catch (e) {}
+        if (!clicked) await wait(1000);
+      }
+      if (!clicked) return { ok: false, why: "Couldn't find the Favorites tab on your TikTok profile" };
+      await wait(3000);
+    }
+
+    const found = new Map();
+    let last = 0, same = 0;
+    const max = Math.max(1, Math.min(SAVES_MAX, o.max | 0 || SAVES_MAX));
+    for (let i = 0; i < SAVES_ROUNDS && !job.stopped && found.size < max; i++) {
+      let links = [];
+      try { links = await win.webContents.executeJavaScript(POSTS); } catch (e) { break; }
+      for (const l of links) {
+        if (l.nav || !keepIt(l.url)) continue;
+        const k = l.url.replace(/#.*$/, '');
+        const had = found.get(k);
+        if (!had) found.set(k, { url: k, title: l.title || '', text: l.text || '' });
+        else if (!had.text && l.text) had.text = l.text;
+      }
+      if (i % 5 === 4) job.emit(`  ${found.size} found so far…`);
+      let h = '';
+      try { h = await win.webContents.executeJavaScript('window.scrollBy(0, Math.round(innerHeight * 0.9)); Math.round(scrollY + innerHeight) + "/" + document.documentElement.scrollHeight'); } catch (e) { break; }
+      await wait(SCROLL_PAUSE_MS);
+      const [at, total] = String(h).split('/').map(Number);
+      if (at >= total - 4 && found.size === last) { if (++same >= SAVES_STUCK) break; } else same = 0;
+      last = found.size;
+    }
+    const list = [...found.values()].slice(0, max);
+    job.emit(job.stopped ? `Stopped — ${list.length} kept` : `✓ ${list.length} saved link${list.length === 1 ? '' : 's'} from ${name}`);
+    return { ok: true, site, links: list, stopped: !!job.stopped };
+  } catch (e) {
+    return { ok: false, why: e.message };
+  } finally { try { win.destroy(); } catch (e) {} }
+}
+
+module.exports = { available, grabPage, savedLinks, SAVE_LINK, pageLinks, postLinks, postTitle, profileHandle, ownedBy, signedIn, isSignedIn, fresh, importCookies, toJar, pasteSignIn, cookieFile, mediaIn, rank, kindOf, challenged,
   SIGNIN_SITES, WALLED, POSTS, CHECK_WAIT_MS, SCROLL_MAX, MIN_SIDE, BIG_MAX };

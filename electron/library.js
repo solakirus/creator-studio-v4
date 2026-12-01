@@ -302,6 +302,19 @@ function wire({ ipcMain, dialog, shell, net, getWin }) {
     try { return await Builtin.Browser.isSignedIn(String(url || '')); } catch (err) { return false; }
   });
 
+  /* v4: Pull my saves (Swipe → Import): your saved video links from
+     Facebook, Instagram or TikTok, read from the site in the app's window */
+  let savesJob = null;
+  ipcMain.handle('cs4:saves-pull', async (e, o) => {
+    if (savesJob) return { ok: false, why: 'Already pulling saves — one site at a time' };
+    if (!Builtin.Browser.available()) return { ok: false, why: 'Only the Windows/Linux app can do this' };
+    savesJob = Builtin.makeJob(l => send('cs4:saves-line', String(l)));
+    try { return await Builtin.Browser.savedLinks(savesJob, String(o && o.site || ''), { handle: o && o.handle, max: o && o.max }); }
+    catch (err) { return { ok: false, why: err.message }; }
+    finally { savesJob = null; }
+  });
+  ipcMain.handle('cs4:saves-stop', () => { if (savesJob) savesJob.stop(); return true; });
+
   /* v4: a reference's section, for a shot (refclip.js): the mp4 and a
      3-second GIF come back as bytes, and the temp files go */
   let refBusy = false;
