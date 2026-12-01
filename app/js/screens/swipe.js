@@ -1056,6 +1056,11 @@
         <p>${h.steps}</p></details>`).join('')}
       <div class="field" style="margin-top:14px"><label for="si-file">Pick the zip (or the files from inside it)</label>
         <input id="si-file" type="file" multiple></div>
+      <div class="field" style="margin-top:10px"><label for="si-paste">Or paste links — one per line (from the Grab button)</label>
+        <textarea id="si-paste" rows="3" placeholder="https://www.facebook.com/reel/…" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--cream);font:13px/1.4 inherit;resize:vertical"></textarea></div>
+      <details class="si-how"><summary>One-click Grab button for Chrome</summary>
+        <p>Open <b>solakirus.github.io/creator-studio-v4/grab.html</b> in Chrome and drag the orange button onto your bookmarks bar.
+          Then on your Saved page (or TikTok Favorites tab) click it: it scrolls down the list, grabs every link, and gives you Copy links. Paste them above.</p></details>
       <div id="si-sum"></div>
       <div class="sheetcta"><button class="btn-primary" data-go disabled>Import</button>
         <button class="btn-ghost" data-cancel>Cancel</button></div>`, sh => {
@@ -1103,6 +1108,20 @@
           return;
         }
         await showFound(res);
+      });
+
+      /* links pasted in (from the Grab button, or anywhere) */
+      const pasteIn = sh.querySelector('#si-paste');
+      let pasteT = 0;
+      pasteIn.addEventListener('input', () => {
+        clearTimeout(pasteT);
+        pasteT = setTimeout(async () => {
+          const t = pasteIn.value.trim();
+          if(!t){ sum.innerHTML = ''; fresh = []; go.disabled = true; return; }
+          const items = SwipeImport.merge(SwipeImport.parseOne('pasted.txt', t));
+          if(!items.length){ sum.innerHTML = `<p class="hintline" style="color:var(--red)">No Facebook, Instagram or TikTok video links in that.</p>`; fresh = []; go.disabled = true; return; }
+          await showFound({ items, files: [] });
+        }, 250);
       });
 
       /* Pull my saves: the laptop app reads them from the site itself */
