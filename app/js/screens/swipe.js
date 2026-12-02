@@ -86,16 +86,30 @@
     cards.forEach(c => igObserver.observe(c));
   }
 
+  /* Everything here lands inside a double-quoted style="" attribute, so only
+     single quotes. (The made-up art came with double quotes, which cut the
+     attribute short: every card without a picture drew as an empty box.) */
+  const cssUrl = u => `url('${String(u).replace(/'/g, '%27').replace(/"/g, '%22')}')`;
+  function artFor(s){
+    const a = U.generatedArt(s.id, s.title || '?', 300, 375);
+    const m = /^url\("(.*)"\)$/.exec(a);
+    return m ? cssUrl(m[1]) : a.replace(/"/g, "'");
+  }
+  /* Facebook and Instagram picture addresses carry their end date (oe=, in hex) */
+  function deadPic(u){
+    const m = /[?&]oe=([0-9a-f]{8})\b/i.exec(String(u || ''));
+    return !!m && parseInt(m[1], 16) * 1000 < Date.now();
+  }
   function coverFor(s){
     if(thumbs[s.id]) return `url(${thumbs[s.id]})`;
-    /* fetched from the platform and kept on the record */
-    /* single quotes: this lands inside a double-quoted style="" attribute */
-    if(s.imageUrl) return `url('${String(s.imageUrl).replace(/'/g, '%27').replace(/"/g, '%22')}')`;
+    /* the platform's picture, with the made-up art under it in case the
+       address has stopped working */
+    if(s.imageUrl && !deadPic(s.imageUrl)) return `${cssUrl(s.imageUrl)}, ${artFor(s)}`;
     /* YouTube gives its poster away in the url — an image, so no permission
        is needed to show it and no embed is worth the weight */
     const poster = window.Embed ? Embed.poster(s.url) : null;
     if(poster) return `url(${poster})`;
-    return U.generatedArt(s.id, s.title || '?', 300, 375);
+    return artFor(s);
   }
   async function loadThumbs(){
     try {
@@ -121,7 +135,7 @@
     let changed = false;
     /* the Grab button already brought the picture's address: keep the picture
        itself (those addresses stop working after a while) */
-    if(s.imageUrl && needsCover(s)){
+    if(s.imageUrl && needsCover(s) && !deadPic(s.imageUrl)){
       const b = await LinkMeta.getImage(s.imageUrl);
       if(b && b.size > 2000){
         await Store.put('swipe-thumb', b, s.id);
@@ -138,7 +152,8 @@
     if(m.title && needsTitle(s)){ s.title = m.title; changed = true; }
     /* the fields the rest of the app already reads for a swipe's creator and cover */
     if(m.author && !s.author){ s.author = m.author; changed = true; }
-    if(m.image && !s.imageUrl){ s.imageUrl = m.image; changed = true; }
+    /* a fresh picture address replaces one that has stopped working */
+    if(m.image && (!s.imageUrl || (needsCover(s) && m.image !== s.imageUrl))){ s.imageUrl = m.image; changed = true; }
     if(m.author && !/Creator:/i.test(s.why || '')){
       s.why = [s.why, `Creator: ${m.author}${m.authorUrl ? ' ' + m.authorUrl : ''}`].filter(Boolean).join(' | ');
       changed = true;
@@ -1735,4 +1750,6 @@
 
   Screens.register('swipe-file', mountList);
   Screens.register('swipe', mountEntry);
+  /* for tests */
+  window.__swipeTest = { enrich, coverFor };
 })();

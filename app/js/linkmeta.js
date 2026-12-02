@@ -43,8 +43,11 @@
   async function getImage(url){
     try {
       if(native()){
-        const r = await http().get({ url, responseType:'blob', headers:{ 'User-Agent':CRAWLER },
-                                      connectTimeout:TIMEOUT, readTimeout:TIMEOUT });
+        let r = await http().get({ url, responseType:'blob', headers:{ 'User-Agent':CRAWLER },
+                                    connectTimeout:TIMEOUT, readTimeout:TIMEOUT });
+        /* some picture servers turn the crawler's name away: once more without it */
+        if(r.status >= 400 || !r.data)
+          r = await http().get({ url, responseType:'blob', connectTimeout:TIMEOUT, readTimeout:TIMEOUT });
         if(r.status >= 400 || !r.data) return null;
         const type = (r.headers && (r.headers['Content-Type'] || r.headers['content-type'])) || 'image/jpeg';
         const bin = atob(String(r.data).replace(/^data:[^,]+,/, ''));
