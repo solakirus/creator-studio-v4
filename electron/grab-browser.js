@@ -705,6 +705,43 @@ const TT_FAV_TAB = `(() => {
   return true;
 })()`;
 
+/* every saved link on screen with what its card shows (title, creator,
+   picture) — the same reading as the Grab button (app/js/grabbutton.js) */
+const SAVED_CARDS = `(() => {
+  const MAIN = document.querySelector('[role=main]') || document.querySelector('main') || document.body;
+  const KEEP = /\\/(reel|reels|videos|watch|posts|permalink\\.php|story\\.php|share\\/[rvp]|p|tv)\\/|[?&]v=\\d|\\/video\\/\\d{6,}/;
+  const SKIP = /\\/saved\\b|\\/collections?\\b/;
+  const clean = h => { try { const u = new URL(h, location.href); if (!/^https?:$/.test(u.protocol)) return ''; const v = u.searchParams.get('v'); u.search = v ? '?v=' + v : ''; u.hash = ''; return u.href; } catch (e) { return ''; } };
+  const JUNK = /^((\\d{1,2}:)?\\d{1,2}:\\d{2}|[\\d.,]+\\s*[KMB]?|add to collection|saved from .*|share|more|remove|unsave|see more|play|pause|mute|unmute|(reels?|videos?|posts?|links?|photos?)\\s*[•·].*|(reels?|videos?|posts?|photos?))$/i;
+  const cardOf = (a, u) => { let el = a, best = a; for (let k = 0; k < 10; k++) { el = el.parentElement; if (!el || el === MAIN || el === document.body) break; const other = [...el.querySelectorAll('a[href]')].some(x => { const v = clean(x.getAttribute('href')); return v && v !== u && KEEP.test(v) && !SKIP.test(v); }); if (other) break; best = el; } return best; };
+  const details = card => {
+    const d = { title: '', author: '', image: '' };
+    String(card.innerText || '').split('\\n').map(x => x.replace(/\\s+/g, ' ').trim()).filter(Boolean).forEach(l => {
+      const m = /^saved from (.+?)['’]s (post|video|reel|photo|story)/i.exec(l) || /^(?:reels?|videos?|posts?|photos?)\\s*[•·]\\s*(.+)$/i.exec(l);
+      if (m && !d.author) d.author = m[1].trim();
+      if (!d.title && l.length >= 8 && !JUNK.test(l)) d.title = l;
+    });
+    let area = 0, alt = '';
+    card.querySelectorAll('img').forEach(im => { const src = im.currentSrc || im.src || ''; const w = im.naturalWidth || im.width || 0, h = im.naturalHeight || im.height || 0;
+      if (/^https:/.test(src) && w >= 60 && h >= 60 && w * h > area) { area = w * h; d.image = src; alt = im.alt || ''; } });
+    alt = alt.replace(/\\s+/g, ' ').trim();
+    const tt = / created by ([^\\s].*?) with /i.exec(alt);
+    if (tt && !d.author) d.author = tt[1];
+    alt = alt.replace(/ created by .*$/i, '').replace(/^(photo|video) (by|shared by) [^.]+?\\.\\s*/i, '').replace(/^may be .*$/i, '');
+    if (!d.title && alt.length >= 8) d.title = alt;
+    d.title = d.title.slice(0, 160);
+    return d;
+  };
+  const out = [];
+  MAIN.querySelectorAll('a[href]').forEach(a => {
+    if (a.closest('nav,[role=navigation],header')) return;
+    const u = clean(a.getAttribute('href'));
+    if (!u || SKIP.test(u) || !KEEP.test(u)) return;
+    out.push({ url: u, ...details(cardOf(a, u)) });
+  });
+  return out;
+})()`;
+
 async function savedLinks(job, site, o) {
   o = o || {};
   const keepIt = SAVE_LINK[site];
@@ -757,13 +794,13 @@ async function savedLinks(job, site, o) {
     const max = Math.max(1, Math.min(SAVES_MAX, o.max | 0 || SAVES_MAX));
     for (let i = 0; i < SAVES_ROUNDS && !job.stopped && found.size < max; i++) {
       let links = [];
-      try { links = await win.webContents.executeJavaScript(POSTS); } catch (e) { break; }
+      try { links = await win.webContents.executeJavaScript(SAVED_CARDS); } catch (e) { break; }
       for (const l of links) {
-        if (l.nav || !keepIt(l.url)) continue;
+        if (!keepIt(l.url)) continue;
         const k = l.url.replace(/#.*$/, '');
         const had = found.get(k);
-        if (!had) found.set(k, { url: k, title: l.title || '', text: l.text || '' });
-        else if (!had.text && l.text) had.text = l.text;
+        if (!had) found.set(k, { url: k, title: l.title || '', author: l.author || '', image: l.image || '' });
+        else { if (!had.title && l.title) had.title = l.title; if (!had.author && l.author) had.author = l.author; if (!had.image && l.image) had.image = l.image; }
       }
       if (i % 5 === 4) job.emit(`  ${found.size} found so far…`);
       let h = '';

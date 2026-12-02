@@ -118,8 +118,19 @@
 
   async function enrich(s){
     if(!window.LinkMeta || !s || !s.url) return false;
-    const m = await LinkMeta.get(s.url);
     let changed = false;
+    /* the Grab button already brought the picture's address: keep the picture
+       itself (those addresses stop working after a while) */
+    if(s.imageUrl && needsCover(s)){
+      const b = await LinkMeta.getImage(s.imageUrl);
+      if(b && b.size > 2000){
+        await Store.put('swipe-thumb', b, s.id);
+        thumbs[s.id] = URL.createObjectURL(b);
+        changed = true;
+      }
+    }
+    if(!needsDetails(s)) return changed;
+    const m = await LinkMeta.get(s.url);
     /* TikTok short links become the full link, which also makes previews possible later */
     if(m.finalUrl && m.finalUrl !== s.url && /vm\.tiktok|vt\.tiktok|tiktok\.com\/t\/|tiktokv\.com\//i.test(s.url)){
       s.url = m.finalUrl; s.source = detectSource(s.url); changed = true;
@@ -332,7 +343,7 @@
         (!inFolder() || (view === '__none'
           ? !(s.folders || []).some(id => folders.some(f => f.id === id))
           : (s.folders || []).includes(view))) &&
-        (!q || (s.title + ' ' + (s.hook||'') + ' ' + (s.myAngle||'') + ' ' + (s.author||'') + ' ' + tagWords(s)).toLowerCase().includes(q)) &&
+        (!q || (s.title + ' ' + (s.hook||'') + ' ' + (s.myAngle||'') + ' ' + (s.author||'') + ' ' + (s.caption||'') + ' ' + tagWords(s)).toLowerCase().includes(q)) &&
         (!window.SwipeTags || SwipeTags.matches(s, f, fids)));
       shownRows = rows;
 
@@ -600,8 +611,9 @@
           wherever they're missing. Runs in the background — about a second per swipe.</p>` : ''}`, sheetEl => {
         const ta = sheetEl.querySelector('#sw-urls');
         const goBtn = sheetEl.querySelector('[data-go]');
-        const found = () => [...new Set((ta.value.match(/https?:\/\/[^\s<>"'`]+/gi) || [])
-          .map(u => cleanUrl(u.replace(/[),.;!?]+$/, ''))))];
+        const grabbed = () => SwipeImport.parseGrab ? SwipeImport.parseGrab(ta.value) : null;
+        const found = () => { const g = grabbed(); return g ? [...new Set(g.map(x => cleanUrl(x.url)))] : [...new Set((ta.value.match(/https?:\/\/[^\s<>"'`]+/gi) || [])
+          .map(u => cleanUrl(u.replace(/[),.;!?]+$/, ''))))]; };
         ta.addEventListener('input', () => {
           const n = found().length;
           goBtn.textContent = n > 1 ? `Add ${n} links` : 'Add';
@@ -618,16 +630,36 @@
           if(!urls.length) return U.toast("Couldn't find a link in that");
           const seen = new Set(existing.map(x => urlKey(x.url)).filter(Boolean));
           const recs = [];
+          const info = new Map((grabbed() || []).map(x => [urlKey(cleanUrl(x.url)), x]));
           urls.forEach((url, i) => {
             const k = urlKey(url);
             if(seen.has(k)) return;
             seen.add(k);
-            recs.push({ id:SwipeKey.idFor(url), url, source:detectSource(url), title:'Untitled swipe',
+            const g = info.get(k) || {};
+            recs.push({ id:SwipeKey.idFor(url), url, source:detectSource(url), title: g.title || 'Untitled swipe',
+                        author: g.author || '', imageUrl: g.image || '',
                         hook:'', beats:[], why:'', transferable:'', myAngle:'',
                         intent:'Education', channels:[], targets:[], createdAt:Date.now() - i });
           });
           const skipped = urls.length - recs.length;
-          if(!recs.length) return U.toast(`Already in your swipe file`);
+          /* blank ones already here get what the Grab button saw */
+          const filled = [];
+          if(info.size) for(const x of existing){
+            const g = info.get(urlKey(x.url));
+            if(!g) continue;
+            let ch = false;
+            if(g.title && needsTitle(x)){ x.title = g.title; ch = true; }
+            if(g.author && !x.author){ x.author = g.author; ch = true; }
+            if(g.image && !x.imageUrl && !thumbs[x.id]){ x.imageUrl = g.image; ch = true; }
+            if(ch){ await Store.put('swipes', x); filled.push(x.id); }
+          }
+          if(!recs.length){
+            if(!filled.length) return U.toast(`Already in your swipe file`);
+            App.closeSheet();
+            U.toast(`Filled in ${filled.length}`);
+            queueFetch(filled, tick, async () => { await loadThumbs(); render(); });
+            return render();
+          }
           const fsel = sheetEl.querySelector('#sw-folder');
           if(fsel && fsel.value) recs.forEach(r => { r.folders = [fsel.value]; });
           else recs.forEach(r => { r.inbox = true; });   /* not in a folder yet: it waits in the Inbox */
@@ -640,8 +672,8 @@
             await enrich(recs[0]);
             return Screens.push('swipe', { id:recs[0].id, onChange:render });
           }
-          U.toast(`Added ${recs.length}${skipped ? ` · ${skipped} already in the file` : ''}`);
-          queueFetch(recs.map(r => r.id), tick, render);
+          U.toast(`Added ${recs.length}${skipped ? ` · ${skipped} already in the file` : ''}${filled.length ? ` · filled in ${filled.length}` : ''}`);
+          queueFetch(recs.map(r => r.id).concat(filled), tick, async () => { await loadThumbs(); render(); });
           render();
         });
         setTimeout(() => ta.focus(), 180);
@@ -1065,7 +1097,7 @@
       <div class="sheetcta"><button class="btn-primary" data-go disabled>Import</button>
         <button class="btn-ghost" data-cancel>Cancel</button></div>`, sh => {
       const fileIn = sh.querySelector('#si-file'), sum = sh.querySelector('#si-sum'), go = sh.querySelector('[data-go]');
-      let fresh = [], busy = false;
+      let fresh = [], fill = [], busy = false;
 
       /* the found saves (from a data download or a pull) → what's new, and the Add button */
       async function showFound(res){
@@ -1073,6 +1105,10 @@
         const seen = new Set(existing.map(x => urlKey(x.url)).filter(Boolean));
         fresh = res.items.filter(it => !seen.has(it.key));
         const dup = res.items.length - fresh.length;
+        /* already in the swipe file but blank: this import has what they're missing */
+        const byKey = new Map(existing.map(x => [urlKey(x.url), x]));
+        fill = res.items.filter(it => seen.has(it.key) && (it.title || it.image || it.author || it.caption)).map(it => ({ it, rec: byKey.get(it.key) }))
+          .filter(({ it, rec }) => rec && ((it.title && needsTitle(rec)) || (it.image && !thumbs[rec.id] && !rec.imageUrl) || (it.author && !rec.author) || (it.caption && !rec.caption)));
         if(!res.items.length){
           sum.innerHTML = `<p class="hintline" style="color:var(--red)">No saved videos in ${res.files.length ? esc(res.files.join(', ')) : 'that'}.
             ${res.files.length ? '' : 'Pick the zip the app sent you, or saved_posts.json / your_saved_items.json / user_data_tiktok.json from inside it.'}</p>`;
@@ -1091,8 +1127,11 @@
             <small>${colNames.slice(0, 6).map(c => `${esc(c)} (${cols[c]})`).join(', ')}${colNames.length > 6 ? '…' : ''}
               — those are already sorted, so they skip the Inbox</small></label>` : ''}
         </div>`;
-        go.disabled = !fresh.length;
-        go.textContent = fresh.length ? `Add ${fresh.length} to the Inbox` : 'Nothing new';
+        if(fill.length) sum.querySelector('.si-sum').insertAdjacentHTML('beforeend',
+          `<span>${fill.length} already here get their missing title, creator or picture</span>`);
+        go.disabled = !fresh.length && !fill.length;
+        go.textContent = fresh.length ? `Add ${fresh.length} to the Inbox${fill.length ? ` · fill in ${fill.length}` : ''}`
+          : fill.length ? `Fill in ${fill.length}` : 'Nothing new';
       }
 
       fileIn.addEventListener('change', async () => {
@@ -1117,9 +1156,9 @@
         clearTimeout(pasteT);
         pasteT = setTimeout(async () => {
           const t = pasteIn.value.trim();
-          if(!t){ sum.innerHTML = ''; fresh = []; go.disabled = true; return; }
-          const items = SwipeImport.merge(SwipeImport.parseOne('pasted.txt', t));
-          if(!items.length){ sum.innerHTML = `<p class="hintline" style="color:var(--red)">No Facebook, Instagram or TikTok video links in that.</p>`; fresh = []; go.disabled = true; return; }
+          if(!t){ sum.innerHTML = ''; fresh = []; fill = []; go.disabled = true; return; }
+          const items = SwipeImport.parseGrab(t) || SwipeImport.merge(SwipeImport.parseOne('pasted.txt', t));
+          if(!items.length){ sum.innerHTML = `<p class="hintline" style="color:var(--red)">No Facebook, Instagram or TikTok video links in that.</p>`; fresh = []; fill = []; go.disabled = true; return; }
           await showFound({ items, files: [] });
         }, 250);
       });
@@ -1153,7 +1192,7 @@
         }
         const items = SwipeImport.merge((r.links || []).map(l => {
           const c = SwipeImport.classify(l.url);
-          return c && { ...c, savedAt:0, author:'', collection:'' };
+          return c && { ...c, savedAt:0, author: l.author || '', title: l.title || '', image: /^https:\/\//.test(l.image || '') ? l.image : '', collection:'' };
         }).filter(Boolean)).map(({ collections, ...it }) => ({ ...it, collection:'' }));
         pulled = SwipeImport.merge(pulled.concat(items));
         pline.textContent = `${r.stopped ? 'Stopped — ' : '✓ '}${items.length} video link${items.length === 1 ? '' : 's'} from ${name}` +
@@ -1170,7 +1209,7 @@
 
       sh.addEventListener('click', async e => {
         if(e.target.closest('[data-cancel]')) return busy ? null : App.closeSheet();
-        if(!e.target.closest('[data-go]') || busy || !fresh.length) return;
+        if(!e.target.closest('[data-go]') || busy || (!fresh.length && !fill.length)) return;
         busy = true; go.disabled = true;
         const useCols = !!(sh.querySelector('#si-cols') || {}).checked;
         const fid = {};
@@ -1186,8 +1225,8 @@
           const it = fresh[i];
           const folders = useCols ? (it.collections || []).map(c => fid[c]).filter(Boolean) : [];
           const rec = { id: SwipeKey.idFor(it.url), url: it.url, source: PLAT_SRC[it.platform] || detectSource(it.url),
-            title:'Untitled swipe', hook:'', beats:[], why:'', transferable:'', myAngle:'',
-            intent:'Education', channels:[], targets:[], author: it.author || '',
+            title: it.title || 'Untitled swipe', hook:'', beats:[], why:'', transferable:'', myAngle:'',
+            intent:'Education', channels:[], targets:[], author: it.author || '', imageUrl: it.image || '', caption: it.caption || '',
             savedAt: it.savedAt || null, importedFrom: it.platform,
             createdAt: it.savedAt || (now - i), inbox: !folders.length };
           if(folders.length) rec.folders = folders; else inbox++;
@@ -1195,8 +1234,20 @@
           ids.push(rec.id);
           if(i % 25 === 0) go.textContent = `Adding… ${i + 1}/${fresh.length}`;
         }
+        /* the blank ones already here: their title, creator and picture */
+        for(const { it, rec } of fill){
+          const r = await Store.get('swipes', rec.id) || rec;
+          if(it.title && needsTitle(r)) r.title = it.title;
+          if(it.author && !r.author) r.author = it.author;
+          if(it.image && !r.imageUrl) r.imageUrl = it.image;
+          if(it.caption && !r.caption) r.caption = it.caption;
+          await Store.put('swipes', r);
+          ids.push(r.id);
+        }
         App.closeSheet();
-        U.toast(`Added ${fresh.length}${inbox !== fresh.length ? ` · ${inbox} in the Inbox, ${fresh.length - inbox} in folders` : ' to the Inbox'}`);
+        U.toast(fresh.length
+          ? `Added ${fresh.length}${inbox !== fresh.length ? ` · ${inbox} in the Inbox, ${fresh.length - inbox} in folders` : ' to the Inbox'}${fill.length ? ` · filled in ${fill.length}` : ''}`
+          : `Filled in ${fill.length}`);
         /* titles and previews come in behind, one at a time */
         queueFetch(ids, onTick, async () => { await loadThumbs(); onEnd && onEnd(); });
         after && after();
@@ -1276,6 +1327,9 @@
         </div>
 
         ${await entryTagsHTML(s)}
+
+        ${s.caption ? `<details class="block sw-cap"><summary><h4 style="display:inline">Their caption</h4></summary>
+          <p style="white-space:pre-wrap;color:var(--muted);font-size:14.5px;line-height:1.5;margin:8px 0 0">${U.esc(s.caption)}</p></details>` : ''}
 
         <div class="block">
           <h4>The hook, transcribed</h4>

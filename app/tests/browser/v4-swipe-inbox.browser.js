@@ -70,7 +70,7 @@ function zip(files){
       tt: values.filter(s => s.source === 'tiktok').map(s => s.url), authors: values.filter(s => s.author === 'carthrottle').length,
       tab: document.querySelector('[data-view="inbox"]').getAttribute('aria-selected') }; });
   ok(st.inbox === 6 && st.drift === 1, '6 in the Inbox, the collection post in Drift', st);
-  ok(st.authors === 2, 'creator carried over from the export (2 new carthrottle)', st.authors);
+  ok(st.authors === 3, 'creator carried over from the export (2 new carthrottle, and the one already here filled in)', st.authors);
   ok(st.tab === 'true', 'lands on the Inbox tab');
   await p.screenshot({ path: path.join(out, 'si-inbox.png') });
 

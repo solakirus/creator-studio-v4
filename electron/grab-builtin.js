@@ -80,7 +80,7 @@ const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vi
 const SCENE = { high: 0.2, normal: 0.3, low: 0.45 };
 /* which grabber this is: the page compares it with the one it expects and,
    when this one is older, says update.bat is needed (it can't update itself) */
-const BUILD = '2026-12-01.1';
+const BUILD = '2026-12-02.1';
 const MIN_SHOT = 0.6;        /* s: shorter "shots" are flashes, not cuts */
 const GIF_FPS = 12, GIF_W = 480, GIF_COLOURS = 128;
 const STILL_W = 1280;

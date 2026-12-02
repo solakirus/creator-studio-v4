@@ -5,7 +5,7 @@
    click the bookmark: a small box opens in the corner, the page scrolls down
    the list by itself and every video/post link is kept as it goes past
    (these lists drop rows as they scroll). At the bottom it stops and offers
-   Copy links and Download .txt; then Swipe → Import → Your saves → paste
+   Copy links and Download file; then Swipe → Import → Your saves → paste
    (or pick the .txt). Stop keeps what it found so far.
 
    Built for strict pages: no innerHTML (Facebook enforces Trusted Types),
@@ -35,6 +35,48 @@
       u.hash = '';
       return u.href;
     }
+    /* the card a link sits in: climb while no other saved link joins in */
+    function cardOf(a, u){
+      var el = a, best = a;
+      for (var k = 0; k < 10; k++) {
+        el = el.parentElement;
+        if (!el || el === MAIN || el === document.body) break;
+        var other = false, as = el.querySelectorAll('a[href]');
+        for (var j = 0; j < as.length; j++) {
+          var v = clean(as[j].getAttribute('href'));
+          if (v && v !== u && KEEP.test(v) && !/\/saved\b|\/collections?\b/.test(v)) { other = true; break; }
+        }
+        if (other) break;
+        best = el;
+      }
+      return best;
+    }
+    var JUNK = /^((\d{1,2}:)?\d{1,2}:\d{2}|[\d.,]+\s*[KMB]?|add to collection|saved from .*|share|more|remove|unsave|see more|play|pause|mute|unmute|(reels?|videos?|posts?|links?|photos?)\s*[•·].*|(reels?|videos?|posts?|photos?))$/i;
+    /* what the card shows: title, creator, picture */
+    function details(card){
+      var d = { title:'', author:'', image:'' };
+      var lines = String(card.innerText || '').split('\n').map(function(x){ return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+      for (var i = 0; i < lines.length; i++) {
+        var m = /^saved from (.+?)['’]s (post|video|reel|photo|story)/i.exec(lines[i]) || /^(?:reels?|videos?|posts?|photos?)\s*[•·]\s*(.+)$/i.exec(lines[i]);
+        if (m && !d.author) d.author = m[1].trim();
+        if (!d.title && lines[i].length >= 8 && !JUNK.test(lines[i])) d.title = lines[i];
+      }
+      var imgs = card.querySelectorAll('img'), area = 0, alt = '';
+      for (var n = 0; n < imgs.length; n++) {
+        var im = imgs[n], src = im.currentSrc || im.src || '';
+        if (!/^https:/.test(src)) continue;
+        var w = im.naturalWidth || im.width || 0, h = im.naturalHeight || im.height || 0;
+        if (w * h > area && w >= 60 && h >= 60) { area = w * h; d.image = src; alt = im.alt || ''; }
+      }
+      /* Instagram and TikTok grids: the caption is the picture's alt text */
+      alt = alt.replace(/\s+/g, ' ').trim();
+      var tt = / created by ([^\s].*?) with /i.exec(alt);
+      if (tt && !d.author) d.author = tt[1];
+      alt = alt.replace(/ created by .*$/i, '').replace(/^(photo|video) (by|shared by) [^.]+?\.\s*/i, '').replace(/^may be .*$/i, '');
+      if (!d.title && alt.length >= 8) d.title = alt;
+      if (d.title.length > 160) d.title = d.title.slice(0, 159).replace(/\s+\S*$/, '') + '…';
+      return d;
+    }
     function look(){
       var as = MAIN.querySelectorAll('a[href]');
       for (var i = 0; i < as.length; i++) {
@@ -42,7 +84,11 @@
         if (a.closest('nav,[role=navigation],header,#' + ID)) continue;
         var u = clean(a.getAttribute('href'));
         if (!u || /\/saved\b|\/collections?\b/.test(u) || !KEEP.test(u)) continue;
-        if (!found.has(u)) found.set(u, 1);
+        var had = found.get(u);
+        if (had && had.title && had.image) continue;
+        var d = details(cardOf(a, u));
+        if (!had) found.set(u, d);
+        else { if (!had.title) had.title = d.title; if (!had.author) had.author = d.author; if (!had.image) had.image = d.image; }
       }
     }
 
@@ -71,13 +117,17 @@
         (main ? 'background:#ff6a00;color:#fff;border:0' : 'background:transparent;color:#f3ead8;border:1px solid #5a4f40'));
       return b;
     }
-    var stopB = btn('Stop', false), copyB = btn('Copy links', true), dlB = btn('Download .txt', false), closeB = btn('Close', false);
+    var stopB = btn('Stop', false), copyB = btn('Copy links', true), dlB = btn('Download file', false), closeB = btn('Close', false);
     dlB.style.display = closeB.style.display = 'none';
     row.appendChild(stopB); row.appendChild(copyB); row.appendChild(dlB); row.appendChild(closeB);
     box.appendChild(head); box.appendChild(count); box.appendChild(note); box.appendChild(row);
     document.body.appendChild(box);
 
-    var text = function(){ return Array.from(found.keys()).join('\n'); };
+    var text = function(){
+      var items = [];
+      found.forEach(function(d, u){ items.push({ url:u, title:d.title, author:d.author, image:d.image }); });
+      return JSON.stringify({ cs4grab:1, site:site, items:items });
+    };
     stopB.onclick = function(){ stopped = true; note.textContent = 'Stopping — keeping what it found…'; };
     box.__stop = stopB.onclick;
     copyB.onclick = function(){
@@ -87,17 +137,17 @@
         var ta = document.createElement('textarea');
         ta.value = t; ta.setAttribute('style', 'position:fixed;left:-9999px');
         document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); ok(); } catch (e) { note.textContent = 'Copy failed — use Download .txt'; }
+        try { document.execCommand('copy'); ok(); } catch (e) { note.textContent = 'Copy failed — use Download file'; }
         ta.remove();
       };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fallback); else fallback();
     };
     dlB.onclick = function(){
       var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([text() + '\n'], { type: 'text/plain' }));
-      a.download = site + '-saved-links.txt';
+      a.href = URL.createObjectURL(new Blob([text()], { type: 'application/json' }));
+      a.download = site + '-saved.json';
       document.body.appendChild(a); a.click(); a.remove();
-      note.textContent = 'Saved to Downloads. Swipe → Import → Your saves → pick the .txt.';
+      note.textContent = 'Saved to Downloads. Swipe → Import → Your saves → pick the file.';
     };
     closeB.onclick = function(){ box.remove(); };
 

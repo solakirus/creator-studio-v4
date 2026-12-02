@@ -325,6 +325,9 @@
     if(isJSON){
       let data;
       try { data = JSON.parse(text); } catch(e){ data = null; }
+      if(data && data.cs4grab) return fromGrab(data);
+      const lv = data && fromLabelValues(data, hint);
+      if(lv) return lv;
       if(data){
         if(hint === 'tiktok') return tiktokFavorites(data);
         return fromJSON(data, hint || '');
@@ -344,6 +347,76 @@
       .map(c => ({ ...c, savedAt:0, author:'', collection:'' }));
   }
 
+  /* Meta writes its exports' text as UTF-8 bytes read one by one, so 😼 arrives
+     as "ðŸ˜¼". Put it back; leave anything that isn't like that alone. */
+  function fixText(str){
+    str = String(str || '');
+    if(!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(str) || /[^\u0000-\u00ff]/.test(str)) return str;
+    try { return decodeURIComponent(escape(str)); } catch(e){ return str; }
+  }
+  /* a title from a caption: its first real line, hashtags off the end */
+  function captionTitle(cap){
+    const lines = fixText(cap).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim())
+      .filter(l => l && !/^[.\-_•·]+$/.test(l) && !/^(#[\p{L}\p{N}_]+\s*)+$/u.test(l));
+    let t = (lines[0] || '').replace(/(\s*#[\p{L}\p{N}_]+)+\s*$/u, '').trim();
+    if(t.length > 120) t = t.slice(0, 119).replace(/\s+\S*$/, '') + '…';
+    return t;
+  }
+
+  /* The newer Instagram/Facebook export (2025–): every save is a list of
+     { label, value } rows — URL, Caption, Title — plus groups like Owner
+     ({ title:'Owner', dict:[{ dict:[Name, Username…] }] }) and Hashtags.
+     saved_collections.json is the same, one entry per collection: its Name,
+     then its saves nested inside. Null when the file isn't like this. */
+  function fromLabelValues(data, hint){
+    const list = Array.isArray(data) ? data
+      : isObj(data) ? (Object.values(data).find(v => Array.isArray(v) && v.some(x => isObj(x) && Array.isArray(x.label_values))) || null) : null;
+    if(!list || !list.some(x => isObj(x) && Array.isArray(x.label_values))) return null;
+    const rows = L => Array.isArray(L) ? L.filter(isObj) : [];
+    const val = (L, name) => { const r = rows(L).find(x => x.label === name && 'value' in x); return r ? String(r.value || r.href || '').trim() : ''; };
+    const group = (L, name) => rows(L).find(x => Array.isArray(x.dict) && String(x.title || '').toLowerCase() === name);
+    const out = [];
+    function save(L, ts, collection){
+      const c = classify(val(L, 'URL'));
+      if(!c || (hint && hint !== 'tiktok' && hint !== c.platform)) return;
+      const own = group(L, 'owner');
+      const o = own && rows(own.dict)[0] ? rows(own.dict)[0].dict : null;
+      const user = o ? val(o, 'Username') : '', name = o ? fixText(val(o, 'Name')) : '';
+      const caption = fixText(val(L, 'Caption'));
+      const title = fixText(val(L, 'Title')).trim() || captionTitle(caption);
+      out.push({ ...c, savedAt: toMs(ts) || 0, author: user || name, title: title.slice(0, 160),
+                 caption: caption.slice(0, 2200), collection: collection || '' });
+    }
+    for(const item of list){
+      if(!isObj(item) || !Array.isArray(item.label_values)) continue;
+      const L = item.label_values;
+      if(val(L, 'URL')){ save(L, item.timestamp); continue; }
+      /* a collection: its saves sit in the dict groups */
+      const name = fixText(val(L, 'Name')).trim();
+      for(const g of rows(L)) if(Array.isArray(g.dict))
+        for(const s of rows(g.dict)) if(Array.isArray(s.dict)) save(s.dict, s.timestamp || item.timestamp, name);
+    }
+    return out;
+  }
+
+  /* The Grab button (grabbutton.js): links with the title, creator and
+     picture the Saved page showed, so nothing has to be looked up later. */
+  function fromGrab(data){
+    return (Array.isArray(data.items) ? data.items : []).map(x => {
+      const c = x && classify(x.url);
+      if(!c) return null;
+      const str = v => typeof v === 'string' ? v.trim() : '';
+      return { ...c, savedAt:0, collection:'', author: str(x.author).slice(0, 80),
+               title: str(x.title).slice(0, 160), image: /^https:\/\//.test(str(x.image)) ? str(x.image) : '' };
+    }).filter(Boolean);
+  }
+  /* pasted text that came from the Grab button, or null */
+  function parseGrab(text){
+    text = String(text || '').trim();
+    if(!/^\{\s*"cs4grab"/.test(text)) return null;
+    try { const d = JSON.parse(text); return d && d.cs4grab ? merge(fromGrab(d)) : null; } catch(e){ return null; }
+  }
+
   /* Same link twice (a post in two collections, an import run twice): keep the
      first, but don't lose a collection or creator the second one had. */
   function merge(list){
@@ -352,6 +425,9 @@
       const had = by.get(it.key);
       if(!had){ by.set(it.key, { ...it, collections: it.collection ? [it.collection] : [] }); continue; }
       if(!had.author && it.author) had.author = it.author;
+      if(!had.title && it.title) had.title = it.title;
+      if(!had.caption && it.caption) had.caption = it.caption;
+      if(!had.image && it.image) had.image = it.image;
       if(!had.savedAt && it.savedAt) had.savedAt = it.savedAt;
       if(it.collection && !had.collections.includes(it.collection)) had.collections.push(it.collection);
     }
@@ -375,7 +451,7 @@
     return { items, files:names, found: all.length };
   }
 
-  const api = { read, parseOne, classify, merge, unzip, toMs };
+  const api = { read, parseOne, parseGrab, classify, merge, unzip, toMs, fixText };
   global.SwipeImport = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

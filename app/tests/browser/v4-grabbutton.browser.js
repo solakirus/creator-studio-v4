@@ -19,11 +19,18 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
     const list = document.getElementById('list');
     for (let k = 0; k < 8 && shown < ${N}; k++, shown++) {
       const d = document.createElement('div'); d.style.height = '240px';
-      const a = document.createElement('a');
-      a.href = shown % 2 ? '/reel/' + (2633065470500000 + shown) + '/?s=saved&mibextid=x' : '/watch/?v=' + (100000000 + shown) + '&ref=saved';
-      a.textContent = 'Saved ' + shown;
-      const p = document.createElement('a'); p.href = '/someone' + shown; p.textContent = 'Someone';
-      d.append(a, ' ', p); list.appendChild(d);
+      const href = shown % 2 ? '/reel/' + (2633065470500000 + shown) + '/?s=saved&mibextid=x' : '/watch/?v=' + (100000000 + shown) + '&ref=saved';
+      const t = document.createElement('a'); t.href = href;
+      const im = document.createElement('img'); im.src = 'https://scontent.xx.fbcdn.net/v/thumb' + shown + '.jpg?oh=1'; im.width = 180; im.height = 180; t.appendChild(im);
+      const dur = document.createElement('div'); dur.textContent = '00:5' + (shown % 10); t.appendChild(dur);
+      const body = document.createElement('div');
+      const ti = document.createElement('a'); ti.href = href; ti.textContent = 'Grow an insane amount of mushrooms #' + shown; ti.style.display = 'block';
+      const kind = document.createElement('div'); kind.textContent = 'Reels • Creator ' + shown;
+      const from = document.createElement('div'); from.append('Saved from ');
+      const p = document.createElement('a'); p.href = '/someone' + shown; p.textContent = 'Creator ' + shown + "'s post"; from.appendChild(p);
+      const add = document.createElement('div'); add.setAttribute('role', 'button'); add.textContent = 'Add to Collection';
+      body.append(ti, kind, from, add);
+      d.append(t, body); list.appendChild(d);
     }
     while (list.children.length > 20) { list.firstElementChild.remove(); window.scrollBy(0, -240); }
   }
@@ -43,7 +50,7 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
   await p.goto('https://www.facebook.com/saved/');
 
   console.log('\nThe bookmark on a Saved page');
-  ok(GB.href.startsWith('javascript:') && GB.href.length < 12000, 'a bookmark-sized javascript: link', GB.href.length);
+  ok(GB.href.startsWith('javascript:') && GB.href.length < 20000, 'a bookmark-sized javascript: link', GB.href.length);
   await p.evaluate(GB.src);
   await p.waitForTimeout(1500);
   ok(await p.isVisible('#__cs4grab'), 'the box opens in the corner');
@@ -56,15 +63,19 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
   await p.click('#__cs4grab >> text=Copy links');
   await p.waitForTimeout(400);
   const clip = await p.evaluate(() => navigator.clipboard.readText());
-  const lines = clip.split('\n');
-  ok(lines.length === N, 'Copy links puts them all on the clipboard', lines.length);
+  const data = JSON.parse(clip);
+  const lines = data.items.map(x => x.url);
+  ok(data.cs4grab === 1 && lines.length === N, 'Copy links puts them all on the clipboard', lines.length);
   ok(lines.every(l => !/[?&](s|ref|mibextid)=/.test(l)) && lines.some(l => /\?v=\d/.test(l)), 'tracking bits trimmed, ?v= kept', lines.slice(0, 2));
   ok(!lines.some(l => /999999999|list_id|someone/.test(l)), 'no menu, collection or profile links');
+  const one = data.items.find(x => /2633065470500007/.test(x.url)) || {};
+  ok(one.title === 'Grow an insane amount of mushrooms #7' && one.author === 'Creator 7' && /thumb7\.jpg/.test(one.image || ''), 'title, creator and picture from the card', one);
+  ok(data.items.every(x => x.title && x.author && x.image), 'every card has them', data.items.filter(x => !(x.title && x.author && x.image)).slice(0, 2));
 
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#__cs4grab >> text=Download .txt')]);
-  ok(dl.suggestedFilename() === 'facebook-saved-links.txt', 'Download .txt', dl.suggestedFilename());
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#__cs4grab >> text=Download file')]);
+  ok(dl.suggestedFilename() === 'facebook-saved.json', 'Download file', dl.suggestedFilename());
   const file = path.join(out, dl.suggestedFilename()); await dl.saveAs(file);
-  ok(fs.readFileSync(file, 'utf8').trim().split('\n').length === N, 'the file has every link');
+  ok(JSON.parse(fs.readFileSync(file, 'utf8')).items.length === N, 'the file has every link');
   ok(!errs.length, 'no page errors (Trusted Types page)', errs);
 
   console.log('\nClick again while running = Stop');
@@ -79,7 +90,7 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
   await q.route(/^https?:\/\//, r => r.abort());
   await q.goto('file://' + path.resolve(__dirname, '../../../creator-studio-preview.html')); await q.waitForTimeout(1500);
   await q.evaluate(async () => {
-    await Store.put('swipes', { id: 'sw_old', url: 'https://www.facebook.com/watch/?v=100000000', title: 'had it', source: 'facebook', createdAt: 1, folders: [] });
+    await Store.put('swipes', { id: 'sw_old', url: 'https://www.facebook.com/watch/?v=100000000', title: 'Untitled swipe', source: 'facebook', createdAt: 1, folders: [] });
     Screens.push('swipe-file');
   });
   await q.waitForTimeout(700);
@@ -89,9 +100,26 @@ const page = `<!doctype html><html><head><meta http-equiv="Content-Security-Poli
   await q.fill('#si-paste', clip); await q.waitForTimeout(900);
   const sum = (await q.textContent('#si-sum')).replace(/\s+/g, ' ');
   ok(new RegExp(`${N - 1} new saves`).test(sum) && /1 already/.test(sum), `${N - 1} new, 1 already had`, sum.trim());
+  ok(/fill in 1/.test(await q.textContent('[data-go]')), 'the blank one already here will be filled in', await q.textContent('[data-go]'));
   await q.click('[data-go]'); await q.waitForTimeout(2500);
-  const n = await q.evaluate(async () => (await Store.all('swipes')).values.filter(s => s.inbox).length);
-  ok(n === N - 1, 'added to the Inbox', n);
+  const st = await q.evaluate(async () => { const v = (await Store.all('swipes')).values;
+    const r = v.find(s => /2633065470500007/.test(s.url)) || {}; const old = v.find(s => s.id === 'sw_old');
+    return { n: v.filter(s => s.inbox).length, r: [r.title, r.author, r.imageUrl], old: [old.title, old.imageUrl] }; });
+  ok(st.n === N - 1, 'added to the Inbox', st.n);
+  ok(st.r[0] === 'Grow an insane amount of mushrooms #7' && st.r[1] === 'Creator 7' && /thumb7/.test(st.r[2]), 'come in with title, creator, picture', st.r);
+  ok(st.old[0] === 'Grow an insane amount of mushrooms #0' && /thumb0/.test(st.old[1]), 'blank one filled in', st.old);
+
+  console.log('\nThe same copy in Add links');
+  await q.evaluate(async () => { for (const s of (await Store.all('swipes')).values) await Store.del('swipes', s.id);
+    await Store.put('swipes', { id: 'sw_blank', url: 'https://www.facebook.com/reel/2633065470500001/', title: 'Untitled swipe', source: 'facebook', createdAt: 1, inbox: true }); });
+  await q.evaluate(() => Screens.push('swipe-file')); await q.waitForTimeout(700);
+  await q.locator('[data-a="paste"]').last().click(); await q.waitForTimeout(400);
+  await q.fill('#sw-urls', clip); await q.waitForTimeout(400);
+  ok(new RegExp(`${N}`).test(await q.textContent('[data-go]')), 'counts the links, not picture addresses', await q.textContent('[data-go]'));
+  await q.click('[data-go]'); await q.waitForTimeout(2000);
+  const st2 = await q.evaluate(async () => { const v = (await Store.all('swipes')).values;
+    return { n: v.length, titled: v.filter(s => /mushrooms/.test(s.title)).length, blank: (v.find(s => s.id === 'sw_blank') || {}).title }; });
+  ok(st2.n === N && st2.titled === N && st2.blank === 'Grow an insane amount of mushrooms #1', 'all titled, blank one filled', st2);
 
   console.log('\nThe drag page');
   const g = await ctx.newPage();
