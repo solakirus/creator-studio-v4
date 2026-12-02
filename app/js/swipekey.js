@@ -113,6 +113,11 @@
           try { const t = await Store.get('swipe-thumb', id); if(t){ await Store.put('swipe-thumb', t, keep.id); thumb = t; } } catch(e){}
         }
         try { await Store.del('swipe-thumb', id); } catch(e){}
+        try {
+          const pv = await Store.get('swipe-preview', id);
+          if(pv && !(await Store.get('swipe-preview', keep.id))) await Store.put('swipe-preview', pv, keep.id);
+          if(pv) await Store.del('swipe-preview', id);
+        } catch(e){}
         await Store.del('swipes', id);
         removed++;
       }

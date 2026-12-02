@@ -302,6 +302,20 @@ function wire({ ipcMain, dialog, shell, net, getWin }) {
     try { return await Builtin.Browser.isSignedIn(String(url || '')); } catch (err) { return false; }
   });
 
+  /* v4: swipe covers from the video itself (swipecovers.js): one at a time,
+     a still and a 3-second preview */
+  let coverBusy = false;
+  ipcMain.handle('cs4:cover-grab', async (e, o) => {
+    if (coverBusy) return { ok: false, why: 'busy', busy: true };
+    const t = Builtin.tools();
+    if (!(t.ytdlp && t.ffmpeg)) return { ok: false, why: 'yt-dlp isn’t installed yet', noTools: true };
+    coverBusy = true;
+    const job = Builtin.makeJob(() => {});
+    try { return await Builtin.grabCover(job, t, String(o && o.url || ''), { cookies: o && o.cookies }); }
+    catch (err) { return { ok: false, why: err.message }; }
+    finally { coverBusy = false; }
+  });
+
   /* v4: Pull my saves (Swipe → Import): your saved video links from
      Facebook, Instagram or TikTok, read from the site in the app's window */
   let savesJob = null;

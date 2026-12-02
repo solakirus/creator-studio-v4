@@ -2,7 +2,7 @@
    One database, one version, every store declared in one place. */
 (function(global){
   const DB_NAME = global.CS_DB_NAME || 'creator-studio-4';   /* tests set CS_DB_NAME so they never touch real data */
-  const DB_VERSION = 44;
+  const DB_VERSION = 45;
   const STORES = {
     art:            {},                  // task card images, keyed by item slug
     focal:          {},                  // {x,y} focal point per item slug
@@ -86,7 +86,10 @@
     'my-shots':     { keyPath:'id' },
     /* v4: tags on Library frames (tags.js) — one record per frame, keyed by its
        path in the Shot Library, so every device's copy shares it; synced */
-    'frame-tags':   { keyPath:'id' }
+    'frame-tags':   { keyPath:'id' },
+    /* v4: a swipe's first 3 seconds as a small silent mp4, made from the video
+       by the laptop/Mint app (swipecovers.js); keyed by swipe id, synced */
+    'swipe-preview': {}
   };
 
   let dbp = null;
@@ -138,6 +141,13 @@
       t.onerror = () => rej(t.error);
     });
   }
+  async function keys(store){
+    const d = await db();
+    return new Promise((res,rej)=>{
+      const r = d.transaction(store,'readonly').objectStore(store).getAllKeys();
+      r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error);
+    });
+  }
   async function allMap(store){
     const { keys, values } = await all(store);
     const out = {}; keys.forEach((k,i) => out[k] = values[i]); return out;
@@ -169,5 +179,5 @@
   }
   const names = () => Object.keys(STORES);
 
-  global.Store = { db, get, all, allMap, put, del, clear, names };
+  global.Store = { db, get, all, keys, allMap, put, del, clear, names };
 })(window);

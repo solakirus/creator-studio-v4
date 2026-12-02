@@ -125,6 +125,7 @@
         try { entry.thumb = await Store.get('swipe-thumb', cur.id); } catch(e){}
         await Store.del('swipes', cur.id);
         try { await Store.del('swipe-thumb', cur.id); } catch(e){}
+        try { await Store.del('swipe-preview', cur.id); } catch(e){}
         line.splice(at, 1);
         tally.deleted++;
       } else {

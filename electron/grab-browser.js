@@ -818,5 +818,32 @@ async function savedLinks(job, site, o) {
   } finally { try { win.destroy(); } catch (e) {} }
 }
 
-module.exports = { available, grabPage, savedLinks, SAVE_LINK, pageLinks, postLinks, postTitle, profileHandle, ownedBy, signedIn, isSignedIn, fresh, importCookies, toJar, pasteSignIn, cookieFile, mediaIn, rank, kindOf, challenged,
+/* v4: a photo post's own picture, for a swipe cover: the page in the
+   signed-in window, its og:image (or the biggest picture on it), fetched with
+   the window's sign-in. A Buffer, or null. */
+async function pagePicture(url) {
+  const ses = session();
+  const win = makeWindow(ses);
+  try {
+    try { await win.loadURL(url); } catch (e) {}
+    await wait(2500);
+    const src = await win.webContents.executeJavaScript(`(() => {
+      const og = document.querySelector('meta[property="og:image"]');
+      if (og && og.content) return og.content;
+      let best = '', area = 0;
+      document.querySelectorAll('main img, article img, [role=main] img').forEach(im => {
+        const a = (im.naturalWidth || 0) * (im.naturalHeight || 0);
+        if (/^https:/.test(im.currentSrc || im.src) && a > area) { area = a; best = im.currentSrc || im.src; }
+      });
+      return best;
+    })()`).catch(() => '');
+    if (!src) return null;
+    const r = await ses.fetch(src).catch(() => null);
+    if (!r || !r.ok) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length > 1500 ? buf : null;
+  } finally { try { win.destroy(); } catch (e) {} }
+}
+
+module.exports = { available, grabPage, savedLinks, pagePicture, SAVE_LINK, pageLinks, postLinks, postTitle, profileHandle, ownedBy, signedIn, isSignedIn, fresh, importCookies, toJar, pasteSignIn, cookieFile, mediaIn, rank, kindOf, challenged,
   SIGNIN_SITES, WALLED, POSTS, CHECK_WAIT_MS, SCROLL_MAX, MIN_SIDE, BIG_MAX };

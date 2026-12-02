@@ -80,7 +80,7 @@ const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vi
 const SCENE = { high: 0.2, normal: 0.3, low: 0.45 };
 /* which grabber this is: the page compares it with the one it expects and,
    when this one is older, says update.bat is needed (it can't update itself) */
-const BUILD = '2026-12-02.1';
+const BUILD = '2026-12-02.2';
 const MIN_SHOT = 0.6;        /* s: shorter "shots" are flashes, not cuts */
 const GIF_FPS = 12, GIF_W = 480, GIF_COLOURS = 128;
 const STILL_W = 1280;
@@ -451,6 +451,45 @@ async function grabSection(job, t, url, start, end, o) {
   return { ok: true, title, clip: file, gif: g.code === 0 && fs.existsSync(gif) ? gif : null, tmp };
 }
 
+/* v4: a swipe's cover, made from the video itself (Kris, 2026-12-02: "capture
+   the first second or few seconds of the video so we know what it is before
+   playing it"). Only the first few seconds are fetched, signed in like any
+   grab. Gives a still from about the first second (the card's picture) and
+   the first 3 seconds as a small silent mp4 (the preview that plays on the
+   card). A photo post has no video: its own picture is taken instead. */
+const COVER_W = 540, PREVIEW_W = 360, PREVIEW_SECS = 3;
+const COVER_FORMAT = 'bv*[height<=720]/b[height<=720]/bv*/b';
+async function grabCover(job, t, url, o) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cs4-cover-'));
+  const read = f => { try { return fs.existsSync(f) && fs.statSync(f).size > 1500 ? fs.readFileSync(f) : null; } catch (e) { return null; } };
+  try {
+    const { r, file } = await fetchVideo(job, t, url, tmp, o || {},
+      { format: COVER_FORMAT, args: ['--download-sections', `*0-${PREVIEW_SECS + 1}`, '--force-keyframes-at-cuts'] });
+    if (job.stopped) return { ok: false, why: 'Stopped' };
+    if (r.code !== 0 || !file) {
+      const why = (r.err.match(/ERROR:.*$/m) || [''])[0].replace(/^ERROR:\s*/, '');
+      /* a photo post or carousel: the page's own picture */
+      if (/no video/i.test(r.err) && isSocial(url) && Browser.available()) {
+        const pic = await Browser.pagePicture(url).catch(() => null);
+        if (pic) return { ok: true, still: pic, photo: true };
+      }
+      return { ok: false, why: why || 'yt-dlp couldn’t get it', signIn: /sign in|log ?in|cookies|private|rate.?limit/i.test(r.err) };
+    }
+    const still = path.join(tmp, 'still.jpg'), prev = path.join(tmp, 'preview.mp4');
+    const frame = at => job.run(t.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(at), '-i', file,
+      '-frames:v', '1', '-vf', `scale='min(${COVER_W},iw)':-2`, '-q:v', '4', still]);
+    await frame(1);
+    if (!read(still)) await frame(0);       /* shorter than a second */
+    await job.run(t.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '0', '-t', String(PREVIEW_SECS), '-i', file, '-an',
+      '-vf', `scale='min(${PREVIEW_W},iw)':-2,fps=24`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
+      '-pix_fmt', 'yuv420p', '-movflags', '+faststart', prev]);
+    const pic = read(still);
+    return pic ? { ok: true, still: pic, preview: read(prev) } : { ok: false, why: 'Couldn’t take a frame from it' };
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
 /* a video already grabbed into this library (its manifest names this link and
    holds files) — grabbing a list again skips it rather than fetching it twice */
 const sameLink = (a, b) => String(a || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase() === String(b || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
@@ -768,6 +807,6 @@ async function setup(job, t) {
   return code;
 }
 
-module.exports = { grabbedBefore, niceName, Browser, tools, grab, grabSection, scan, setup, makeJob, isVideoLink, isSocial, postLink, mediaOn, cutTimes, cutsFrom, sceneScores, videoId, BUILD, SCENE, GIF_FPS, GIF_W, MIN_SHOT };
+module.exports = { grabbedBefore, niceName, Browser, tools, grab, grabSection, grabCover, PREVIEW_SECS, scan, setup, makeJob, isVideoLink, isSocial, postLink, mediaOn, cutTimes, cutsFrom, sceneScores, videoId, BUILD, SCENE, GIF_FPS, GIF_W, MIN_SHOT };
 /* tests: forget that yt-dlp was already updated this run */
 module.exports._resetFreshen = () => { freshened = null; };

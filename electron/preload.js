@@ -92,6 +92,8 @@ contextBridge.exposeInMainWorld('CS3Lib', {
   grabSignedIn: url => ipcRenderer.invoke('cs3:grab-signedin', url),
   /* v4: just start→end of a video for a shot's reference (refclip.js) */
   refGrab: o => ipcRenderer.invoke('cs4:ref-grab', o),
+  /* v4: a swipe's cover from its video: { ok, still, preview } (Buffers) */
+  coverGrab: o => ipcRenderer.invoke('cs4:cover-grab', o),
   /* v4: Pull my saves — saved video links from Facebook, Instagram, TikTok */
   pullSaves: o => ipcRenderer.invoke('cs4:saves-pull', o),
   stopSaves: () => ipcRenderer.invoke('cs4:saves-stop'),

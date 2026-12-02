@@ -16,6 +16,8 @@
   async function loadChannels(){ CHANNELS = await Channels.all(); }
 
   let thumbs = {};
+  /* swipes with a 3-second preview made from the video (swipecovers.js) */
+  let prevs = new Set();
   let autoCovers = false;   /* the background cover fetch runs once per session */
 
   /* YouTube is the only platform whose cover image we can derive from the link. */
@@ -118,7 +120,72 @@
       thumbs = {};
       Object.entries(blobs).forEach(([k,b]) => thumbs[k] = URL.createObjectURL(b));
     } catch(e){ console.warn('Swipe thumbs unavailable', e); }
+    try { prevs = new Set(await Store.keys('swipe-preview')); } catch(e){ prevs = new Set(); }
   }
+
+  /* ---------- the preview: the video's first 3 seconds on its card ---------- */
+  /* With a mouse it plays while you're over the card; on a phone it plays
+     once as the card comes into view, then rests on the still. */
+  async function playPrev(thumbEl, id, loop){
+    if(!thumbEl || thumbEl.querySelector('video.sw-prev')) return;
+    let b = null;
+    try { b = await Store.get('swipe-preview', id); } catch(e){}
+    if(!b || !thumbEl.isConnected) return;
+    const v = document.createElement('video');
+    v.className = 'sw-prev';
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = !!loop; v.autoplay = true;
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:inherit';
+    const url = URL.createObjectURL(b);
+    v.src = url;
+    v.addEventListener('ended', () => stopPrev(thumbEl));
+    v._url = url;
+    if(getComputedStyle(thumbEl).position === 'static') thumbEl.style.position = 'relative';
+    thumbEl.appendChild(v);
+    v.play().catch(() => {});
+  }
+  function stopPrev(thumbEl){
+    const v = thumbEl && thumbEl.querySelector('video.sw-prev');
+    if(!v) return;
+    try { v.pause(); } catch(e){}
+    URL.revokeObjectURL(v._url);
+    v.remove();
+  }
+  const seenPrev = new Set();
+  let prevObserver = null;
+  function wirePreviews(root){
+    if(prevObserver){ prevObserver.disconnect(); prevObserver = null; }
+    const cards = [...root.querySelectorAll('.swipecard[data-open]')].filter(c => prevs.has(c.dataset.open));
+    if(!cards.length) return;
+    const hover = window.matchMedia && matchMedia('(hover: hover)').matches;
+    cards.forEach(c => {
+      const t = c.querySelector('.thumb');
+      if(!t) return;
+      t.classList.add('has-prev');
+      c.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse') playPrev(t, c.dataset.open, true); });
+      c.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') stopPrev(t); });
+    });
+    if(hover || !('IntersectionObserver' in window)) return;
+    prevObserver = new IntersectionObserver(entries => entries.forEach(en => {
+      const c = en.target, id = c.dataset.open, t = c.querySelector('.thumb');
+      if(en.isIntersecting && en.intersectionRatio >= 0.6 && !seenPrev.has(id)){ seenPrev.add(id); playPrev(t, id, false); }
+      else if(!en.isIntersecting) stopPrev(t);
+    }), { threshold:[0, 0.6] });
+    cards.forEach(c => prevObserver.observe(c));
+  }
+
+  /* a cover made on the laptop (here or synced in): just that card changes */
+  async function coverArrived(id){
+    try {
+      const b = await Store.get('swipe-thumb', id);
+      if(b){ if(thumbs[id]) URL.revokeObjectURL(thumbs[id]); thumbs[id] = URL.createObjectURL(b); }
+      if(await Store.get('swipe-preview', id)) prevs.add(id);
+    } catch(e){ return; }
+    document.querySelectorAll(`.swipecard[data-open="${CSS.escape(id)}"] .thumb`).forEach(t => {
+      t.style.backgroundImage = `url(${thumbs[id]})`;
+    });
+  }
+  window.addEventListener('cs-swipe-cover', e => { if(e.detail && e.detail.id) coverArrived(e.detail.id); });
 
   /* ---------- fill in title, creator and cover from the link itself ---------- */
   /* Titles the app made up, which a real one should replace. */
@@ -438,6 +505,7 @@
         <p class="note">${rows.length} entr${rows.length===1?'y':'ies'} · YouTube covers load automatically and Instagram posts show a live preview. Add your own cover from the entry for anything else.</p>
       </div>`;
       wireIgEmbeds(el);
+      wirePreviews(el);
       /* typing in the search re-renders; keep the cursor in the box */
       if(keepFocus){ const qi = el.querySelector('#q'); if(qi){ qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); } }
     }
@@ -687,6 +755,7 @@
             await enrich(recs[0]);
             return Screens.push('swipe', { id:recs[0].id, onChange:render });
           }
+          try { window.dispatchEvent(new Event('cs-swipes-added')); } catch(e){}
           U.toast(`Added ${recs.length}${skipped ? ` · ${skipped} already in the file` : ''}${filled.length ? ` · filled in ${filled.length}` : ''}`);
           queueFetch(recs.map(r => r.id).concat(filled), tick, async () => { await loadThumbs(); render(); });
           render();
@@ -756,6 +825,7 @@
           try { await Store.del('swipes', id); } catch(err){}
           /* a cover you uploaded lives in its own store and would be orphaned */
           try { await Store.del('swipe-thumb', id); } catch(err){}
+          try { await Store.del('swipe-preview', id); } catch(err){}
         }
       },
       onDone: async () => { await loadThumbs(); render(); }
@@ -902,7 +972,7 @@
        session; the cover is saved and syncs to the other devices. */
     if(!autoCovers && window.LinkMeta && LinkMeta.native && LinkMeta.native()){
       autoCovers = true;
-      const bare = (await all()).filter(s => s.url && !thumbs[s.id] && !s.imageUrl && !ytId(s.url));
+      const bare = (await all()).filter(s => s.url && !thumbs[s.id] && (!s.imageUrl || deadPic(s.imageUrl)) && !ytId(s.url));
       if(bare.length){ queueFetch(bare.map(s => s.id), tick, async () => { await loadThumbs(); render(); }); render(); }
     }
   }
@@ -1260,6 +1330,7 @@
           ids.push(r.id);
         }
         App.closeSheet();
+        try { window.dispatchEvent(new Event('cs-swipes-added')); } catch(e){}
         U.toast(fresh.length
           ? `Added ${fresh.length}${inbox !== fresh.length ? ` · ${inbox} in the Inbox, ${fresh.length - inbox} in folders` : ' to the Inbox'}${fill.length ? ` · filled in ${fill.length}` : ''}`
           : `Filled in ${fill.length}`);
@@ -1320,7 +1391,7 @@
           ? `<!-- the platform's own player: it draws its poster frame for free,
                   which is what you wanted rather than a downloaded copy -->
              ${Embed.html(s.playUrl || s.url)}`
-          : `<div class="thumb" style="aspect-ratio:16/9;border-radius:var(--r);background-size:cover;
+          : `<div class="thumb" data-detail-thumb style="aspect-ratio:16/9;border-radius:var(--r);background-size:cover;
                background-position:center;background-color:#221F1A;border:1px solid #2B2822;margin:0 0 12px;
                background-image:${coverFor(s)}"></div>`}
         ${s.inbox ? `<div class="ib-line"><span>📥 In your Inbox — put it in a folder below, or</span>
@@ -1438,6 +1509,8 @@
           <button class="btn-sm" data-a="delete" style="color:var(--red);border-color:rgba(226,86,74,.4)">Delete</button>
         </div>
       </div>`;
+      /* the video's first seconds, looping over its still */
+      { const dt = el.querySelector('[data-detail-thumb]'); if(dt) playPrev(dt, s.id, true); }
     }
 
     el.addEventListener('input', e => {
@@ -1460,6 +1533,7 @@
           try { await Store.del('swipes', id); } catch(err){}
           /* a cover you uploaded lives in its own store and would be orphaned */
           try { await Store.del('swipe-thumb', id); } catch(err){}
+          try { await Store.del('swipe-preview', id); } catch(err){}
         }
       },
       onDone: async () => { await loadThumbs(); render(); }
@@ -1555,6 +1629,7 @@
       if(a.dataset.a === 'delete'){
         await Store.del('swipes', s.id);
         await Store.del('swipe-thumb', s.id);
+        try { await Store.del('swipe-preview', s.id); } catch(err){}
         params.onChange && params.onChange();
         Screens.pop();
       }
