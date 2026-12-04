@@ -17,7 +17,7 @@
    The database is untouched by any of this. IndexedDB is not part of the cache
    and a service worker update never clears it. */
 
-const BUILD = '155013a38f08';
+const BUILD = '8a27d5e8157c';
 const CACHE = 'cs4-' + BUILD;
 const FILES = [
   "./index.html",
@@ -35,6 +35,7 @@ const FILES = [
   "./fonts/red-hat-display-latin-700-normal.woff2",
   "./fonts/red-hat-display-latin-800-normal.woff2",
   "./fonts/red-hat-display-latin-900-normal.woff2",
+  "./grab.html",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -65,6 +66,7 @@ const FILES = [
   "./js/folders.js",
   "./js/foodgroups.js",
   "./js/frameget.js",
+  "./js/grabbutton.js",
   "./js/habits.js",
   "./js/inkpad.js",
   "./js/levels.js",
@@ -189,6 +191,7 @@ const FILES = [
   "./js/storyboard.js",
   "./js/structures.js",
   "./js/swipecards.js",
+  "./js/swipecovers.js",
   "./js/swipeimport.js",
   "./js/swipekey.js",
   "./js/swipeplayer.js",

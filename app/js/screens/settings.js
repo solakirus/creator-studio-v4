@@ -683,7 +683,8 @@
       <p style="${p}">Keeps this device in step with your other ones through Sync Hub on nastime.
         Everything still works offline; changes swap whenever the server can be reached.</p>
       <div class="field"><label for="sy-srv">Server address</label>
-        <input id="sy-srv" type="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(saved)}"></div>
+        <input id="sy-srv" type="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(saved)}">
+        ${window.NasAddr ? '<button class="btn-ghost" data-syfind style="margin-top:8px;width:100%">🔎 Find nastime</button>' : ''}</div>
       <div class="field"><label for="sy-tok">Sync token</label>
         <input id="sy-tok" type="password" autocapitalize="off" spellcheck="false" autocomplete="off"
           placeholder="The SYNC_TOKEN you set in CasaOS"></div>
@@ -721,6 +722,21 @@
       sheetEl.addEventListener('click', async e => {
         const pick = e.target.closest('[data-how]');
         if(pick) return run(pick.dataset.how, pick);
+        const fb = e.target.closest('[data-syfind]');
+        if(fb){
+          if(fb.disabled) return;
+          fb.disabled = true; const was = fb.textContent;
+          const h = await NasAddr.find({ onProgress:(i, n, t) => { fb.textContent = n > 1 ? `Looking… ${Math.round(i / n * 100)}%` : 'Looking…'; msg(t || ''); } });
+          fb.disabled = false; fb.textContent = was;
+          if(h){
+            /* keep the port already there (the iPad's :8795), else Sync Hub's :8787 */
+            let port = '8787';
+            try { const u = new URL(/^[a-z]+:\/\//i.test($('#sy-srv').value) ? $('#sy-srv').value : 'http://x'); if(u.port) port = u.port; } catch(err){}
+            $('#sy-srv').value = `http://${h}:${port}`;
+            msg(`✓ Found nastime at ${h} — now paste the sync token and Connect.`);
+          } else msg('Couldn’t find nastime. Is this device on the home Wi-Fi? Its IP is in CasaOS’s address bar, or the eero app’s device list.', true);
+          return;
+        }
         const c = e.target.closest('[data-connect]');
         if(!c) return;
         c.disabled = true; c.textContent = 'Checking…'; msg('');

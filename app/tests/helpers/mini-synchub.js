@@ -69,7 +69,7 @@ function start(opts = {}){
     }
     send(res, 405, { error:'method' });
   });
-  return new Promise(r => server.listen(0, '127.0.0.1', () => {
+  return new Promise(r => server.listen(opts.port || 0, '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + server.address().port;
     r({ url, token, apps, close: () => new Promise(z => server.close(z)) });
   }));

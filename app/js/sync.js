@@ -208,7 +208,18 @@
     if(!id){ id = 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); await setMeta('device', id); }
     return id;
   }
-  const clean = u => String(u || '').trim().replace(/\/+$/, '');
+  /* "192.168.4.86" or "nastime.local" → http://…:8787 (Sync Hub's own port);
+     an address with its own scheme or port is left as typed */
+  const clean = u => {
+    let s = String(u || '').trim().replace(/\/+$/, '');
+    if(!s) return s;
+    if(!/^[a-z]+:\/\//i.test(s)){
+      const hostPort = s.split('/')[0];
+      s = 'http://' + s;
+      if(!/:\d+$/.test(hostPort)) s = s.replace(/^(http:\/\/[^/]+)/, '$1:8787');
+    }
+    return s;
+  };
 
   /* ------------------------------------------------ talking to the server */
   async function call(cfg, method, path, body){
