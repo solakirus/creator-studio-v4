@@ -4268,6 +4268,9 @@ html.spl-open,html.spl-open body{overflow:hidden}
   border:1px solid rgba(237,229,210,.22);background:rgba(34,31,26,.9);color:var(--cream);font:inherit;font-size:12.5px;
   cursor:pointer;white-space:nowrap}
 .spl-chip i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.spl-new{border-style:dashed;color:var(--cream)}
+.spl-edit{color:var(--cream)}
+.spl-del{color:#ff8a6b}
 .spl-chip[aria-pressed="true"]{background:var(--cream);border-color:var(--cream);color:#151515;font-weight:700}
 
 /* Today: "Still to do" chip points at what's left */

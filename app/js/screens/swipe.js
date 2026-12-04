@@ -928,7 +928,7 @@
               groups: async s => {
                 const groups = window.SwipeTags ? await SwipeTags.all() : [];
                 const folders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
-                return groups.map(g => ({ k:g.id, label:g.name,
+                return groups.map(g => ({ k:g.id, label:g.name, add:true,
                     opts: g.tags.map(t => ({ p:'tag', v:t.id, label:t.name, color:t.color, on:(s.tagIds || []).includes(t.id) })) }))
                   .concat([{ k:'__chan', label:'Channel',
                     opts: CHANNELS.map(c => ({ p:'chan', v:c.n, label:c.n, color:c.c, on:(s.channels || []).includes(c.n) })) }])
@@ -944,7 +944,26 @@
                 if(k === 'folders' && !has) rec.inbox = false;   /* filed means sorted */
                 await Store.put('swipes', rec);
                 return rec;
-              }
+              },
+              /* + New: a new option in that filter, put on this swipe */
+              add: async (s, gid, name) => {
+                const t = await SwipeTags.addTag(gid, name);
+                const rec = await Store.get('swipes', s.id);
+                if(!t || !rec) return null;
+                if(!(rec.tagIds || []).includes(t.id)){ rec.tagIds = (rec.tagIds || []).concat(t.id); await Store.put('swipes', rec); }
+                U.toast(`Tagged “${t.name}”`);
+                return rec;
+              },
+              /* ✎ Edit: the filter editor, then back to the same video */
+              edit: back => editTags(back)
+            },
+            /* 🗑 while watching: the same as deleting from the grid (Recently deleted keeps it) */
+            onDelete: async s => {
+              try { await Store.del('swipes', s.id); } catch(err){ return false; }
+              try { await Store.del('swipe-thumb', s.id); } catch(err){}
+              try { await Store.del('swipe-preview', s.id); } catch(err){}
+              shownRows = shownRows.filter(x => x.id !== s.id);
+              return true;
             } });
           return;
         }

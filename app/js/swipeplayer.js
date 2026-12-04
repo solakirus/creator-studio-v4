@@ -12,9 +12,18 @@
    its options in one more row; tapping it again folds it (the open one is
    remembered). Only that row redraws: the video doesn't reload.
 
+   Delete it while watching (opts.onDelete): 🗑 asks once, the next one plays,
+   and it can come back from Settings › Recently deleted.
+   Tags while watching: "+ New" at the front of an open group makes an option
+   and puts it on this swipe (panel.add); "✎ Edit" closes the player for the
+   filter editor and comes back to the same video after (panel.edit).
+
      SwipePlayer.open(list, index, { cover(s), openSwipe(s), onClose(),
-       panel:{ groups: async s => [{ k, label, opts:[{ p, v, label, on, color }] }],
-               click: async (s, el) => updatedSwipe } })   */
+       onDelete: async s => deleted?,
+       panel:{ groups: async s => [{ k, label, add?, opts:[{ p, v, label, on, color }] }],
+               click: async (s, el) => updatedSwipe,
+               add: async (s, groupKey, name) => updatedSwipe,
+               edit: back => { …; back() } } })   */
 (function(global){
   let box = null, list = [], i = 0, opts = {};
 
@@ -59,11 +68,12 @@
     if(!box) return;
     if(!groups.some(g => g.k === openGroup)) openGroup = '';
     const g = groups.find(x => x.k === openGroup);
-    p.innerHTML = `<div class="spl-groups">${groups.map(x => {
+    p.innerHTML = `<div class="spl-groups">${opts.panel.edit ? '<button class="spl-g spl-edit" data-pedit title="Add, rename, recolour or remove your filters and tags">✎ Edit</button>' : ''}${groups.map(x => {
         const n = x.opts.filter(o => o.on).length;
         return `<button class="spl-g" data-pg="${esc(x.k)}" aria-expanded="${x.k === openGroup}"${n ? ' data-has' : ''}>${esc(x.label)}${n ? ` · ${n}` : ''}</button>`;
       }).join('')}</div>
-      ${g ? `<div class="spl-opts">${g.opts.map(o => `<button class="spl-chip" data-p="${esc(o.p)}" data-v="${esc(o.v)}" aria-pressed="${!!o.on}">${
+      ${g ? `<div class="spl-opts">${g.add && opts.panel.add ? `<button class="spl-chip spl-new" data-pnew="${esc(g.k)}" data-plabel="${esc(g.label)}">+ New</button>` : ''}${
+        g.opts.map(o => `<button class="spl-chip" data-p="${esc(o.p)}" data-v="${esc(o.v)}" aria-pressed="${!!o.on}">${
         o.color ? `<i style="background:${o.color}"></i>` : ''}${esc(o.label)}</button>`).join('')}</div>` : ''}`;
   }
 
@@ -120,6 +130,7 @@
     const src = box.querySelector('[data-spl="source"]');
     src.hidden = !s.url; src.textContent = opts.sourceLabel || `↗ ${siteOf(s.url)}`;
     box.querySelector('[data-spl="swipe"]').hidden = !opts.openSwipe;
+    box.querySelector('[data-spl="delete"]').hidden = !opts.onDelete;
     const ig = global.Embed && Embed.instagramPost ? Embed.instagramPost(s.playUrl || s.url) : null;
     box.querySelector('[data-spl="igalt"]').hidden = !ig || !box.querySelector('.spl-frame');
     const acts = box.querySelector('.spl-own');
@@ -160,6 +171,7 @@
           <span class="spl-own"></span>
           <button class="btn-sm" data-spl="swipe">Open the swipe</button>
           <button class="btn-sm" data-spl="source"></button>
+          <button class="btn-sm spl-del" data-spl="delete" hidden aria-label="Delete this swipe">🗑 Delete</button>
         </div>
       </div>`;
     document.body.appendChild(box);
@@ -184,6 +196,46 @@
           return;
         }
         if(a === 'swipe'){ const s = list[i]; close(); if(opts.openSwipe) opts.openSwipe(s); return; }
+        if(a === 'delete' && opts.onDelete){
+          const s = list[i];
+          const name = s.title && !/^untitled/i.test(s.title) ? `“${s.title}”` : 'this swipe';
+          if(!confirm(`Delete ${name}? It stays in Settings › Recently deleted for 30 days.`)) return;
+          b.disabled = true;
+          (async () => {
+            let gone = false;
+            try { gone = await opts.onDelete(s); } catch(err){}
+            if(!box) return;
+            b.disabled = false;
+            if(gone === false) return;
+            changed = true;
+            list.splice(list.indexOf(s), 1);
+            if(!list.length) return close();
+            if(i >= list.length) i = list.length - 1;
+            draw();
+          })();
+          return;
+        }
+      }
+      /* a new option in the open group, put on this swipe */
+      const nw = e.target.closest('[data-pnew]');
+      if(nw && opts.panel && opts.panel.add){
+        const name = (prompt(`New option in ${nw.dataset.plabel}:`) || '').trim();
+        if(!name) return;
+        (async () => {
+          const s = await opts.panel.add(list[i], nw.dataset.pnew, name);
+          if(!box) return;
+          if(s) list[i] = s;
+          changed = true;
+          drawPanel();
+        })();
+        return;
+      }
+      /* the filter editor is a sheet under this pop-out: step out, come back to the same video */
+      if(e.target.closest('[data-pedit]') && opts.panel && opts.panel.edit){
+        const keep = { list: list.slice(), i, opts };
+        close();
+        opts.panel.edit(() => open(keep.list, keep.i, keep.opts));
+        return;
       }
       const pg = e.target.closest('[data-pg]');
       if(pg){
