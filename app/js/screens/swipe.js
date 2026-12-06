@@ -182,7 +182,9 @@
       if(await Store.get('swipe-preview', id)) prevs.add(id);
     } catch(e){ return; }
     document.querySelectorAll(`.swipecard[data-open="${CSS.escape(id)}"] .thumb`).forEach(t => {
-      t.style.backgroundImage = `url(${thumbs[id]})`;
+      t.dataset.cover = `url(${thumbs[id]})`;
+      if(t.dataset.on === '1' || !t.dataset.art){ t.style.backgroundImage = t.dataset.cover; t.dataset.on = '1'; }
+      else { t.dataset.on = ''; if(coverNear) coverNear.observe(t); if(coverFar) coverFar.observe(t); }
     });
   }
   window.addEventListener('cs-swipe-cover', e => { if(e.detail && e.detail.id) coverArrived(e.detail.id); });
@@ -197,13 +199,63 @@
   const needsCover = s => !!s.url && !thumbs[s.id] && !ytId(s.url);
   const needsDetails = s => needsTitle(s) || needsCover(s) || !(s.author || /Creator:/i.test(s.why || ''));
 
+  /* ---------- covers load as you get near them ----------
+     Every card used to paint its picture the moment the grid opened. With a
+     few hundred swipes (the phone after joining sync) that is hundreds of
+     full-size pictures decoded at once, and Android closed the app. Now a
+     card starts as its made-up art and gets its picture when it comes within
+     about a screen; one far off-screen goes back to the art, which frees it. */
+  let coverNear = null, coverFar = null;
+  function showCover(t){ if(t.dataset.cover && t.dataset.on !== '1'){ t.style.backgroundImage = t.dataset.cover; t.dataset.on = '1'; } }
+  function hideCover(t){ if(t.dataset.on === '1' && t.dataset.art){ t.style.backgroundImage = t.dataset.art; t.dataset.on = ''; } }
+  function wireCovers(root){
+    if(coverNear) coverNear.disconnect();
+    if(coverFar) coverFar.disconnect();
+    const ts = root.querySelectorAll('.swipecard .thumb[data-cover]');
+    if(!ts.length) return;
+    if(!('IntersectionObserver' in window)){ ts.forEach(showCover); return; }
+    /* the screen scrolls inside #view (or a pushed screen's own box), not the
+       page: watch from there so the margins reach past its edges */
+    let scroller = root.parentElement;
+    while(scroller && scroller !== document.body){
+      const o = getComputedStyle(scroller).overflowY;
+      if((o === 'auto' || o === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 4) break;
+      scroller = scroller.parentElement;
+    }
+    if(!scroller || scroller === document.body) scroller = null;
+    coverNear = new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting) showCover(en.target); }),
+      { root: scroller, rootMargin: '900px 0px' });
+    coverFar = new IntersectionObserver(es => es.forEach(en => { if(!en.isIntersecting) hideCover(en.target); }),
+      { root: scroller, rootMargin: '3000px 0px' });
+    ts.forEach(t => { coverNear.observe(t); coverFar.observe(t); });
+  }
+
+  /* a picture fetched from the platforms is often 1080 px or more: keep a
+     540-wide copy, the size the laptop makes its stills */
+  async function slim(b, w){
+    w = w || 540;
+    if(!b || b.size < 120000 || !/^image\/(jpe?g|png|webp)/.test(b.type || 'image/jpeg')) return b;
+    let bmp = null;
+    try {
+      bmp = await createImageBitmap(b);
+      if(bmp.width <= w * 1.15) return b;
+      const h = Math.round(bmp.height * w / bmp.width);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+      c.width = c.height = 0;
+      return out && out.size < b.size ? out : b;
+    } catch(e){ return b; }
+    finally { if(bmp && bmp.close) bmp.close(); }
+  }
+
   async function enrich(s){
     if(!window.LinkMeta || !s || !s.url) return false;
     let changed = false;
     /* the Grab button already brought the picture's address: keep the picture
        itself (those addresses stop working after a while) */
     if(s.imageUrl && needsCover(s) && !deadPic(s.imageUrl)){
-      const b = await LinkMeta.getImage(s.imageUrl);
+      const b = await slim(await LinkMeta.getImage(s.imageUrl));
       if(b && b.size > 2000){
         await Store.put('swipe-thumb', b, s.id);
         thumbs[s.id] = URL.createObjectURL(b);
@@ -227,7 +279,7 @@
     }
     if(changed) await Store.put('swipes', s);
     if(m.image && needsCover(s)){
-      const b = await LinkMeta.getImage(m.image);
+      const b = await slim(await LinkMeta.getImage(m.image));
       if(b && b.size > 2000){
         await Store.put('swipe-thumb', b, s.id);
         thumbs[s.id] = URL.createObjectURL(b);
@@ -479,7 +531,8 @@
             <!-- Still pictures only. A live TikTok / Instagram / Facebook player
                  here caught the finger on Android, so the grid could only be
                  scrolled from its edges. The player is on the swipe itself. -->
-            <span class="thumb" style="background-image:${coverFor(s)};overflow:hidden">
+            <span class="thumb" style="background-image:${artFor(s)};overflow:hidden" data-art="${esc(artFor(s))}"${(() => {
+              const cv = coverFor(s); return cv === artFor(s) ? '' : ` data-cover="${esc(cv)}"`; })()}>
               <span class="src" style="color:${so.c}">${SHORT[s.source] || 'REEL'}</span>
               <!-- the play badge opens the video itself: looking at the thing
                    is the point of a swipe file, and it was three taps away -->
@@ -505,6 +558,7 @@
         <p class="note">${rows.length} entr${rows.length===1?'y':'ies'} · YouTube covers load automatically and Instagram posts show a live preview. Add your own cover from the entry for anything else.</p>
       </div>`;
       wireIgEmbeds(el);
+      wireCovers(el);
       wirePreviews(el);
       /* typing in the search re-renders; keep the cursor in the box */
       if(keepFocus){ const qi = el.querySelector('#q'); if(qi){ qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); } }
