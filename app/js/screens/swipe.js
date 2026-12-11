@@ -562,7 +562,7 @@
           <span id="fetchbar" style="font-size:13.5px;color:var(--muted)">${fetchBarText()}</span>
           <button class="btn-sm" data-a="stopfetch">Stop</button></div>` : ''}
 
-        ${rows.length ? `<div class="swipegrid ${window.ViewAs ? ViewAs.cls('swipe') : ''}" data-lay-host="swipe">${rows.map(s => {
+        ${rows.length ? `<div class="swipegrid ${window.ViewAs ? ViewAs.cls('swipe') : ''}" data-lay-host="swipe">${rows.map(s => { try {
           const so = SOURCES[s.source] || SOURCES.reel;
           return `<button class="swipecard" data-open="${s.id}">
             <!-- Still pictures only. A live TikTok / Instagram / Facebook player
@@ -586,6 +586,10 @@
               </span>
             </span>
           </button>`;
+          /* one swipe with something odd in it gets a plain card; the rest still show */
+          } catch(e){ console.warn('Swipe card', s && s.id, e);
+            return `<button class="swipecard" data-open="${esc(s && s.id)}"><span class="thumb"></span>
+              <span class="tx"><h3>${esc(String((s && (s.title || s.url)) || 'Swipe').replace(/[\uD800-\uDFFF]/g, ''))}</h3></span></button>`; }
         }).join('')}</div>`
         : inInbox() ? `<div class="empty"><b>${q ? 'Nothing in the Inbox matches' : 'Inbox zero'}</b>${q ? 'Try a different word.' :
             'New saves land here until they are in a folder. Import your saves from Instagram, Facebook and TikTok with the file button up top.'}</div>`

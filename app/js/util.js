@@ -33,7 +33,12 @@
     w = w || 360; h = h || 114;
     const n = hash(key), [a,b] = PALETTES[n % PALETTES.length];
     const angle = 115 + (n % 5) * 12, cx = 18 + (n % 4) * 22;
-    const letter = (String(title).trim()[0] || '?').toUpperCase();
+    /* The big faint letter: the title's first letter or digit. Not simply
+       title[0] — a title starting with an emoji gave half of the emoji, which
+       encodeURIComponent refuses ("URI malformed"), and that one card stopped
+       the whole Swipe File drawing (Kris's phone, 10 Dec). */
+    const m = /[\p{L}\p{N}]/u.exec(String(title == null ? '' : title));
+    const letter = (m ? m[0] : '?').toUpperCase().replace(/[&<>"']/g, '');
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
       `<defs><linearGradient id="g" gradientTransform="rotate(${angle-90} .5 .5)">` +
@@ -44,7 +49,9 @@
       `<rect width="${w}" height="${h}" fill="url(#g)"/><rect width="${w}" height="${h}" fill="url(#r)"/>` +
       `<text x="${w-26}" y="${h*0.84}" text-anchor="end" font-family="Red Hat Display, sans-serif" ` +
       `font-weight="900" font-size="${h*1.03}" fill="#FFFFFF" fill-opacity=".07">${letter}</text></svg>`;
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    /* anything left half-made (a lone surrogate) becomes � rather than an error */
+    const safe = svg.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+    return `url("data:image/svg+xml,${encodeURIComponent(safe)}")`;
   }
 
   const ICON = {

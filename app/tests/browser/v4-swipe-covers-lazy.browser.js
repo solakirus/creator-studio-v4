@@ -30,7 +30,9 @@ const N = 600;
     const g = c.getContext('2d'); g.fillStyle = '#866'; g.fillRect(0, 0, 1500, 1900);
     const big = await new Promise(r => c.toBlob(r, 'image/png'));
     for(let i = 0; i < N; i++){
-      await Store.put('swipes', { id: 'w' + i, title: 'Swipe ' + i, url: 'https://www.instagram.com/reel/X' + i + '/', source: 'reel',
+      /* 10 Dec: a title that starts with an emoji (and one cut mid-emoji) took the whole grid down */
+      const title = i === 3 ? '🔥 Best reel ever' : i === 5 ? '\uD83D cut off' : i === 7 ? '😀😀' : 'Swipe ' + i;
+      await Store.put('swipes', { id: 'w' + i, title, url: 'https://www.instagram.com/reel/X' + i + '/', source: 'reel',
         createdAt: Date.now() - i * 1000, imageUrl: i % 4 === 1 ? 'https://scontent.cdninstagram.com/p' + i + '.jpg' : undefined });
       if(i % 2 === 0) await Store.put('swipe-thumb', big, 'w' + i);
     }
@@ -47,6 +49,7 @@ const N = 600;
   await p.click('.ctnav [data-v="swipe"]'); await p.waitForSelector('.swipegrid .swipecard'); await p.waitForTimeout(1200);
   const cards = await p.$$eval('.swipegrid .swipecard', x => x.length);
   ok(Date.now() - t0 < 6000, 'the grid draws without reading every cover first', (Date.now() - t0) + ' ms');
+  ok(await p.$eval('.swipecard[data-open="w3"] h3', h => h.textContent.includes('🔥 Best reel ever')), 'titles that start with an emoji show (and don’t stop the grid)');
   ok(cards === N, `all ${N} swipes are in the grid`, cards);
   const on = () => p.$$eval('.swipecard .thumb', x => ({ on: x.filter(t => t.dataset.on === '1').length,
     blob: x.filter(t => /blob:|cdninstagram/.test(t.style.backgroundImage)).length }));
