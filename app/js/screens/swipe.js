@@ -199,8 +199,8 @@
       if(await Store.get('swipe-preview', id)) prevs.add(id);
     } catch(e){ return; }
     document.querySelectorAll(`.swipecard[data-open="${CSS.escape(id)}"] .thumb`).forEach(t => {
-      t.dataset.cover = `url(${thumbs[id]})`;
-      if(t.dataset.on === '1' || !t.dataset.art){ t.style.backgroundImage = t.dataset.cover; t.dataset.on = '1'; }
+      t.dataset.lazyCover = `url(${thumbs[id]})`;
+      if(t.dataset.on === '1' || !t.dataset.art){ t.style.backgroundImage = t.dataset.lazyCover; t.dataset.on = '1'; }
       else { t.dataset.on = ''; if(coverNear) coverNear.observe(t); if(coverFar) coverFar.observe(t); }
     });
   }
@@ -224,9 +224,9 @@
      about a screen; one far off-screen goes back to the art, which frees it. */
   let coverNear = null, coverFar = null;
   function showCover(t){
-    if(!t.dataset.cover || t.dataset.on === '1') return;
+    if(!t.dataset.lazyCover || t.dataset.on === '1') return;
     t.dataset.on = '1';
-    const c = t.dataset.cover;
+    const c = t.dataset.lazyCover;
     if(!c.startsWith('thumb:')){ t.style.backgroundImage = c; return; }
     thumbUrl(c.slice(6)).then(u => { if(u && t.dataset.on === '1') t.style.backgroundImage = `url(${u})`; });
   }
@@ -234,9 +234,11 @@
   function wireCovers(root){
     if(coverNear) coverNear.disconnect();
     if(coverFar) coverFar.disconnect();
-    const ts = root.querySelectorAll('.swipecard .thumb[data-cover]');
+    const ts = root.querySelectorAll('.swipecard .thumb[data-lazy-cover]');
     if(!ts.length) return;
     if(!('IntersectionObserver' in window)){ ts.forEach(showCover); return; }
+    /* (data-lazy-cover, not data-cover: cover.js opens the photo picker for
+       a tap on anything with data-cover — 10 Dec, every card did that) */
     /* the screen scrolls inside #view (or a pushed screen's own box), not the
        page: watch from there so the margins reach past its edges */
     let scroller = root.parentElement;
@@ -570,7 +572,7 @@
                  scrolled from its edges. The player is on the swipe itself. -->
             <span class="thumb" style="background-image:${artFor(s)};overflow:hidden" data-art="${esc(artFor(s))}"${(() => {
               const cv = !thumbs[s.id] && thumbKeys.has(s.id) ? 'thumb:' + s.id : coverFor(s);
-              return cv === artFor(s) ? '' : ` data-cover="${esc(cv)}"`; })()}>
+              return cv === artFor(s) ? '' : ` data-lazy-cover="${esc(cv)}"`; })()}>
               <span class="src" style="color:${so.c}">${SHORT[s.source] || 'REEL'}</span>
               <!-- the play badge opens the video itself: looking at the thing
                    is the point of a swipe file, and it was three taps away -->

@@ -17,7 +17,7 @@
    The database is untouched by any of this. IndexedDB is not part of the cache
    and a service worker update never clears it. */
 
-const BUILD = '6c1b7ba4c8dd';
+const BUILD = '6f27032da23a';
 const CACHE = 'cs4-' + BUILD;
 const FILES = [
   "./index.html",

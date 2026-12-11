@@ -22,6 +22,9 @@ const N = 600;
   const ctx = await b.newContext({ viewport: { width: 400, height: 860 }, hasTouch: true, isMobile: true });
   await ctx.route(/^https?:\/\//, r => r.abort());
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+  /* any file picker opened is recorded (10 Dec: tapping a card opened one) */
+  await p.addInitScript(() => { window.__picks = 0; const c = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function(){ if(this.type === 'file'){ window.__picks++; return; } return c.call(this); }; });
   await p.goto(url); await p.waitForFunction(() => window.App && window.Store, null, { timeout: 15000 });
   await p.waitForTimeout(600);
   /* 600 swipes; half with a big stored cover, a quarter with a platform picture address */
@@ -58,6 +61,16 @@ const N = 600;
   ok(await p.$eval('.swipecard:first-child .thumb', t => /blob:/.test(t.style.backgroundImage)), 'the first card shows its picture');
   ok(await p.$eval('.swipecard:last-child .thumb', t => /^url\("data:image\/svg/.test(t.style.backgroundImage)), 'a card far down shows its art for now');
   await p.screenshot({ path: path.join(out, 'swipe-lazy-top.png') });
+
+  /* tapping a card's play button plays it; tapping its picture opens the swipe — no photo picker */
+  await p.tap('.swipecard[data-open="w0"] [data-watch]'); await p.waitForTimeout(900);
+  ok(await p.evaluate(() => window.SwipePlayer && SwipePlayer.isOpen()) && await p.evaluate(() => window.__picks) === 0,
+    'tapping play opens the player, not the photo picker', 'pickers: ' + await p.evaluate(() => window.__picks));
+  await p.evaluate(() => { const c = document.querySelector('[data-spl="close"]'); if(c) c.click(); }); await p.waitForTimeout(600);
+  await p.tap('.swipecard[data-open="w2"] .thumb'); await p.waitForTimeout(1200);
+  ok(await p.evaluate(() => window.__picks) === 0 && /Swipe 2/.test(await p.evaluate(() => document.body.innerText)) && !!(await p.$('[data-detail-thumb], .metaline')),
+    'tapping the picture opens the swipe, not the photo picker', 'pickers: ' + await p.evaluate(() => window.__picks));
+  await p.evaluate(() => Screens.pop()); await p.waitForTimeout(800);
 
   /* scroll to the bottom: the bottom loads, the top lets go */
   await p.evaluate(() => { const v = document.querySelector('.swipecard[data-open="w598"]'); v.scrollIntoView(); });
