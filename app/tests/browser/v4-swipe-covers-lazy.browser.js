@@ -35,10 +35,18 @@ const N = 600;
       if(i % 2 === 0) await Store.put('swipe-thumb', big, 'w' + i);
     }
   }, N);
+  /* 10 Dec: reading every cover at once could stall without an error and
+     leave the screen blank. The grid must not depend on such a read. */
+  await p.evaluate(() => {
+    const all0 = Store.all, map0 = Store.allMap;
+    Store.all = s => s === 'swipe-thumb' ? new Promise(() => {}) : all0(s);
+    Store.allMap = s => s === 'swipe-thumb' ? new Promise(() => {}) : map0(s);
+  });
   await p.evaluate(() => App.go('series')); await p.waitForSelector('.ctnav [data-v="swipe"]'); await p.waitForTimeout(400);
   const t0 = Date.now();
   await p.click('.ctnav [data-v="swipe"]'); await p.waitForSelector('.swipegrid .swipecard'); await p.waitForTimeout(1200);
   const cards = await p.$$eval('.swipegrid .swipecard', x => x.length);
+  ok(Date.now() - t0 < 6000, 'the grid draws without reading every cover first', (Date.now() - t0) + ' ms');
   ok(cards === N, `all ${N} swipes are in the grid`, cards);
   const on = () => p.$$eval('.swipecard .thumb', x => ({ on: x.filter(t => t.dataset.on === '1').length,
     blob: x.filter(t => /blob:|cdninstagram/.test(t.style.backgroundImage)).length }));
@@ -80,6 +88,18 @@ const N = 600;
   for(let k = 0; k < 30 && !(await q.evaluate(async () => !!(await Store.get('swipe-thumb', 'z1')))); k++) await q.waitForTimeout(500);
   const kept = await q.evaluate(async () => { const b = await Store.get('swipe-thumb', 'z1'); if(!b) return null; const bm = await createImageBitmap(b); return { size: b.size, w: bm.width }; });
   ok(kept && kept.w === 540 && kept.size < bigSize, 'a 1440-px picture from the platform is kept at 540 px', kept ? `${bigSize} → ${kept.size} bytes, ${kept.w}px` : 'none saved');
+
+  /* a read that fails says so, with Try again — never a blank screen */
+  await p.evaluate(() => { const a = Store.all; window.__a = a; Store.all = s => s === 'swipes' ? Promise.reject(new Error('Reading swipes was stopped')) : a(s); });
+  await p.evaluate(() => App.go('series')); await p.waitForTimeout(300);
+  await p.click('.ctnav [data-v="clips"]').catch(() => {}); await p.waitForTimeout(300);
+  await p.click('.ctnav [data-v="swipe"]'); await p.waitForTimeout(1200);
+  const errBox = await p.evaluate(() => { const b = document.querySelector('[data-a="retry"]'); return b ? b.closest('.card').innerText : ''; });
+  ok(/didn.t open/.test(errBox) && /Reading swipes was stopped/.test(errBox), 'a failed read shows what happened and Try again', errBox.replace(/\n/g, ' | '));
+  await p.evaluate(() => { Store.all = window.__a; });
+  await p.click('[data-a="retry"]'); await p.waitForTimeout(1500);
+  ok((await p.$$('.swipegrid .swipecard')).length >= N, 'Try again opens it');
+  await p.screenshot({ path: path.join(out, 'swipe-lazy-retry.png') });
 
   ok(!errs.length, 'no page errors', errs.join(' | ').slice(0, 200));
   await b.close();

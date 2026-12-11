@@ -15,7 +15,21 @@
   let CHANNELS = [];
   async function loadChannels(){ CHANNELS = await Channels.all(); }
 
-  let thumbs = {};
+  let thumbs = {};          /* id → picture address, made when a card needs it */
+  let thumbKeys = new Set(); /* every swipe that has a stored cover */
+  const hasThumb = id => thumbKeys.has(id) || !!thumbs[id];
+  const thumbWait = {};
+  function thumbUrl(id){
+    if(thumbs[id]) return Promise.resolve(thumbs[id]);
+    if(!thumbKeys.has(id)) return Promise.resolve(null);
+    return thumbWait[id] || (thumbWait[id] = Store.get('swipe-thumb', id).then(b => {
+      if(b && !thumbs[id]) thumbs[id] = URL.createObjectURL(b);
+      if(!b) thumbKeys.delete(id);
+      return thumbs[id] || null;
+    }).catch(() => null).finally(() => { delete thumbWait[id]; }));
+  }
+  /* a few covers needed right now (folder tiles, a swipe's page), one at a time */
+  async function ensureThumbs(ids){ for(const id of ids) await thumbUrl(id); }
   /* swipes with a 3-second preview made from the video (swipecovers.js) */
   let prevs = new Set();
   let autoCovers = false;   /* the background cover fetch runs once per session */
@@ -113,12 +127,15 @@
     if(poster) return `url(${poster})`;
     return artFor(s);
   }
+  /* Covers are read one at a time, when a card needs one. Reading every
+     cover at once before drawing anything (as it used to) was hundreds of
+     pictures in one go: on Kris's phone that closed the app, and later left
+     the Swipe File blank when the read gave up without saying so. */
   async function loadThumbs(){
     try {
-      const blobs = await Store.allMap('swipe-thumb');
+      thumbKeys = new Set(await Store.keys('swipe-thumb'));
       Object.values(thumbs).forEach(URL.revokeObjectURL);
       thumbs = {};
-      Object.entries(blobs).forEach(([k,b]) => thumbs[k] = URL.createObjectURL(b));
     } catch(e){ console.warn('Swipe thumbs unavailable', e); }
     try { prevs = new Set(await Store.keys('swipe-preview')); } catch(e){ prevs = new Set(); }
   }
@@ -178,7 +195,7 @@
   async function coverArrived(id){
     try {
       const b = await Store.get('swipe-thumb', id);
-      if(b){ if(thumbs[id]) URL.revokeObjectURL(thumbs[id]); thumbs[id] = URL.createObjectURL(b); }
+      if(b){ if(thumbs[id]) URL.revokeObjectURL(thumbs[id]); thumbs[id] = URL.createObjectURL(b); thumbKeys.add(id); }
       if(await Store.get('swipe-preview', id)) prevs.add(id);
     } catch(e){ return; }
     document.querySelectorAll(`.swipecard[data-open="${CSS.escape(id)}"] .thumb`).forEach(t => {
@@ -196,7 +213,7 @@
     return !t || /^untitled swipe$/i.test(t) ||
       (/Facebook collection:/.test(s.why || '') && /\s(reel|video|post)$/i.test(t));
   }
-  const needsCover = s => !!s.url && !thumbs[s.id] && !ytId(s.url);
+  const needsCover = s => !!s.url && !hasThumb(s.id) && !ytId(s.url);
   const needsDetails = s => needsTitle(s) || needsCover(s) || !(s.author || /Creator:/i.test(s.why || ''));
 
   /* ---------- covers load as you get near them ----------
@@ -206,7 +223,13 @@
      card starts as its made-up art and gets its picture when it comes within
      about a screen; one far off-screen goes back to the art, which frees it. */
   let coverNear = null, coverFar = null;
-  function showCover(t){ if(t.dataset.cover && t.dataset.on !== '1'){ t.style.backgroundImage = t.dataset.cover; t.dataset.on = '1'; } }
+  function showCover(t){
+    if(!t.dataset.cover || t.dataset.on === '1') return;
+    t.dataset.on = '1';
+    const c = t.dataset.cover;
+    if(!c.startsWith('thumb:')){ t.style.backgroundImage = c; return; }
+    thumbUrl(c.slice(6)).then(u => { if(u && t.dataset.on === '1') t.style.backgroundImage = `url(${u})`; });
+  }
   function hideCover(t){ if(t.dataset.on === '1' && t.dataset.art){ t.style.backgroundImage = t.dataset.art; t.dataset.on = ''; } }
   function wireCovers(root){
     if(coverNear) coverNear.disconnect();
@@ -258,7 +281,7 @@
       const b = await slim(await LinkMeta.getImage(s.imageUrl));
       if(b && b.size > 2000){
         await Store.put('swipe-thumb', b, s.id);
-        thumbs[s.id] = URL.createObjectURL(b);
+        thumbs[s.id] = URL.createObjectURL(b); thumbKeys.add(s.id);
         changed = true;
       }
     }
@@ -282,7 +305,7 @@
       const b = await slim(await LinkMeta.getImage(m.image));
       if(b && b.size > 2000){
         await Store.put('swipe-thumb', b, s.id);
-        thumbs[s.id] = URL.createObjectURL(b);
+        thumbs[s.id] = URL.createObjectURL(b); thumbKeys.add(s.id);
         changed = true;
       }
     }
@@ -460,7 +483,21 @@
     const inFolder = () => view !== 'all' && view !== 'folders' && view !== 'inbox';
     const inInbox = () => view === 'inbox';
 
+    /* If reading the swipe file fails, say so on the screen (with Try again)
+       instead of leaving it blank — Kris's phone, 10 Dec. */
+    let drawn = false;
     async function render(){
+      try { await draw(); drawn = true; }
+      catch(e){
+        console.error('Swipe file', e);
+        el.innerHTML = (embedded ? '' : Screens.bar({ kicker:'Creator studio', title:'Swipe file' })) + `
+        <div class="view"><div class="card" style="padding:18px;margin-top:12px">
+          <b>The swipe file didn’t open</b>
+          <p class="hintline" style="margin:6px 0 12px">${esc(e && e.message || String(e))}</p>
+          <button class="btn-primary" data-a="retry">Try again</button></div></div>`;
+      }
+    }
+    async function draw(){
       const folders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
       if(inFolder() && view !== '__none' && !folders.some(f => f.id === view)) view = 'folders';
       if(view === 'folders') return renderFolders(folders);
@@ -532,7 +569,8 @@
                  here caught the finger on Android, so the grid could only be
                  scrolled from its edges. The player is on the swipe itself. -->
             <span class="thumb" style="background-image:${artFor(s)};overflow:hidden" data-art="${esc(artFor(s))}"${(() => {
-              const cv = coverFor(s); return cv === artFor(s) ? '' : ` data-cover="${esc(cv)}"`; })()}>
+              const cv = !thumbs[s.id] && thumbKeys.has(s.id) ? 'thumb:' + s.id : coverFor(s);
+              return cv === artFor(s) ? '' : ` data-cover="${esc(cv)}"`; })()}>
               <span class="src" style="color:${so.c}">${SHORT[s.source] || 'REEL'}</span>
               <!-- the play badge opens the video itself: looking at the thing
                    is the point of a swipe file, and it was three taps away -->
@@ -624,6 +662,7 @@
     /* the folder tiles: a 2×2 of covers from inside, the name, how many */
     async function renderFolders(folders){
       const box = await SwipeFolders.contents();
+      await ensureThumbs([...new Set(Object.values(box).flatMap(l => (l || []).slice(0, 4).map(x => x.id)))]);
       const inboxN = (await all()).filter(x => x.inbox).length;
       const mosaic = list => `<span class="fd-mosaic">${[0,1,2,3].map(i => list[i]
         ? `<i style="background-image:${coverFor(list[i])}"></i>` : '<i class="blank"></i>').join('')}</span>`;
@@ -787,7 +826,7 @@
             let ch = false;
             if(g.title && needsTitle(x)){ x.title = g.title; ch = true; }
             if(g.author && !x.author){ x.author = g.author; ch = true; }
-            if(g.image && !x.imageUrl && !thumbs[x.id]){ x.imageUrl = g.image; ch = true; }
+            if(g.image && !x.imageUrl && !hasThumb(x.id)){ x.imageUrl = g.image; ch = true; }
             if(ch){ await Store.put('swipes', x); filled.push(x.id); }
           }
           if(!recs.length){
@@ -886,6 +925,7 @@
     });
 
     el.addEventListener('click', async e => {
+      if(e.target.closest('[data-a="retry"]')){ el.innerHTML = ''; try { await loadThumbs(); } catch(err){} return render(); }
       const vw = e.target.closest('[data-view]');
       if(vw){ view = vw.dataset.view; q = ''; return render(); }
       const sv = e.target.closest('[data-sv]');
@@ -963,7 +1003,8 @@
         const card = w2.closest('[data-open]');
         const idx = card ? shownRows.findIndex(x => x.id === card.dataset.open) : -1;
         if(window.SwipePlayer && idx !== -1){
-          SwipePlayer.open(shownRows, idx, { cover: coverFor,
+          await thumbUrl(shownRows[idx].id);
+          SwipePlayer.open(shownRows, idx, { cover: s => { if(!thumbs[s.id]) thumbUrl(s.id); return coverFor(s); },
             openSwipe: s => Screens.push('swipe', { id:s.id, onChange:render }),
             onClose: render,
             /* a Facebook share link → the video's own address (the phone app can
@@ -1029,9 +1070,16 @@
       if(o) Screens.push('swipe', { id:o.dataset.open, onChange:render });
     });
 
-    await loadThumbs();
-    await loadChannels();
-    render();
+    const slow = setTimeout(() => {
+      if(drawn || !el.isConnected || el.querySelector('.swipegrid, .fd-grid, [data-a="retry"]')) return;
+      el.innerHTML = `<div class="view"><div class="card" style="padding:18px;margin-top:12px"><b>Reading your swipe file…</b>
+        <p class="hintline" style="margin:6px 0 12px">This is taking longer than it should.</p>
+        <button class="btn-primary" data-a="retry">Try again</button></div></div>`;
+    }, 8000);
+    try { await loadThumbs(); } catch(e){}
+    try { await loadChannels(); } catch(e){}
+    await render();
+    clearTimeout(slow);
     /* Grid / Big / List (viewas.js): the Instagram previews are sized to the
        card when they load, so a new card size needs them drawn again */
     const onLayout = e => {
@@ -1045,7 +1093,7 @@
        session; the cover is saved and syncs to the other devices. */
     if(!autoCovers && window.LinkMeta && LinkMeta.native && LinkMeta.native()){
       autoCovers = true;
-      const bare = (await all()).filter(s => s.url && !thumbs[s.id] && (!s.imageUrl || deadPic(s.imageUrl)) && !ytId(s.url));
+      const bare = (await all()).filter(s => s.url && !hasThumb(s.id) && (!s.imageUrl || deadPic(s.imageUrl)) && !ytId(s.url));
       if(bare.length){ queueFetch(bare.map(s => s.id), tick, async () => { await loadThumbs(); render(); }); render(); }
     }
   }
@@ -1266,7 +1314,7 @@
         /* already in the swipe file but blank: this import has what they're missing */
         const byKey = new Map(existing.map(x => [urlKey(x.url), x]));
         fill = res.items.filter(it => seen.has(it.key) && (it.title || it.image || it.author || it.caption)).map(it => ({ it, rec: byKey.get(it.key) }))
-          .filter(({ it, rec }) => rec && ((it.title && needsTitle(rec)) || (it.image && !thumbs[rec.id] && !rec.imageUrl) || (it.author && !rec.author) || (it.caption && !rec.caption)));
+          .filter(({ it, rec }) => rec && ((it.title && needsTitle(rec)) || (it.image && !hasThumb(rec.id) && !rec.imageUrl) || (it.author && !rec.author) || (it.caption && !rec.caption)));
         if(!res.items.length){
           sum.innerHTML = `<p class="hintline" style="color:var(--red)">No saved videos in ${res.files.length ? esc(res.files.join(', ')) : 'that'}.
             ${res.files.length ? '' : 'Pick the zip the app sent you, or saved_posts.json / your_saved_items.json / user_data_tiktok.json from inside it.'}</p>`;
@@ -1455,12 +1503,13 @@
 
     async function render(){
       s = await Store.get('swipes', params.id);
+      if(s) await thumbUrl(s.id);
       if(!s){ Screens.pop(); return; }
       const so = SOURCES[s.source] || SOURCES.reel;
 
       el.innerHTML = Screens.bar({ kicker:'Swipe file', title:s.title || 'Untitled swipe' }) + `
       <div class="view">
-        ${(window.Embed && !thumbs[s.id] && Embed.can(s.playUrl || s.url))
+        ${(window.Embed && !hasThumb(s.id) && Embed.can(s.playUrl || s.url))
           ? `<!-- the platform's own player: it draws its poster frame for free,
                   which is what you wanted rather than a downloaded copy -->
              ${Embed.html(s.playUrl || s.url)}`
@@ -1470,7 +1519,7 @@
         ${s.inbox ? `<div class="ib-line"><span>📥 In your Inbox — put it in a folder below, or</span>
           <button class="btn-sm" data-a="sorted">Mark sorted</button></div>` : ''}
         <div class="metaline">
-          <button class="btn-sm" data-a="thumb">${thumbs[s.id] ? 'Change cover' : 'Add cover'}</button>
+          <button class="btn-sm" data-a="thumb">${hasThumb(s.id) ? 'Change cover' : 'Add cover'}</button>
           ${s.url ? `<button class="btn-sm" data-a="open">↗ Open source</button>` : ''}
           ${window.Habits ? await (async () => { const h = s.habitId ? await Habits.get(s.habitId) : null;
             return h ? `<button class="btn-sm" data-a="habitopen" title="The habit made from this swipe">✓ Habit · ${U.esc(h.name)}</button>`
@@ -1844,7 +1893,7 @@
   /* Other screens (a clip's references, a task's references) borrow the same
      covers and Instagram previews the swipe file uses. */
   window.SwipeView = { SOURCES, SHORT, coverFor, igId, loadThumbs, mountIgEmbed,
-                       hasThumb: id => !!thumbs[id], enrich, needsDetails, markSorted };
+                       hasThumb, enrich, needsDetails, markSorted };
 
   /* folders: tiles, the open folder's header, the icon picker, the extra bar button */
   (function folderCSS(){

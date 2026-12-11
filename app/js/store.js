@@ -128,8 +128,9 @@
   async function get(store, key){
     const d = await db();
     return new Promise((res,rej)=>{
-      const r = d.transaction(store,'readonly').objectStore(store).get(key);
+      const t = d.transaction(store,'readonly'), r = t.objectStore(store).get(key);
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
     });
   }
   async function all(store){
@@ -139,13 +140,15 @@
       const kr = st.getAllKeys(), vr = st.getAll();
       t.oncomplete = () => res({ keys:kr.result, values:vr.result });
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
     });
   }
   async function keys(store){
     const d = await db();
     return new Promise((res,rej)=>{
-      const r = d.transaction(store,'readonly').objectStore(store).getAllKeys();
+      const t = d.transaction(store,'readonly'), r = t.objectStore(store).getAllKeys();
       r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error);
+      t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
     });
   }
   async function allMap(store){
