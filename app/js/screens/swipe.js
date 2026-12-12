@@ -503,6 +503,15 @@
       const folders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
       if(inFolder() && view !== '__none' && !folders.some(f => f.id === view)) view = 'folders';
       if(view === 'folders') return renderFolders(folders);
+      const sub = { kids: [], box: null, path: [] };
+      if(inFolder() && view !== '__none'){
+        sub.kids = await SwipeFolders.children(view);
+        sub.path = await SwipeFolders.path(view);
+        if(sub.kids.length){
+          sub.box = await SwipeFolders.contents();
+          await ensureThumbs([...new Set(sub.kids.flatMap(k => (sub.box.deep[k.id] || []).slice(0, 4).map(x => x.id)))]);
+        }
+      }
       const everything = await all();
       const inboxN = everything.filter(x => x.inbox).length;
       const tmap = window.SwipeTags ? await SwipeTags.byId() : {};
@@ -537,11 +546,17 @@
         ${inInbox() ? inboxHead(rows) : ''}
         ${inFolder() ? (() => {
           const f = folders.find(x => x.id === view);
+          const up = sub.path.length > 1 ? sub.path[sub.path.length - 2] : null;
           return `<div class="fd-head">
-            <button class="fd-back" data-view="folders" aria-label="All folders">‹ Folders</button>
+            <button class="fd-back" data-view="${up ? esc(up.id) : 'folders'}" aria-label="${up ? 'Back to ' + esc(up.name) : 'All folders'}">‹ ${up ? esc(up.name) : 'Folders'}</button>
             <h2>${f ? `${esc(f.emoji || '📁')} ${esc(f.name)}` : 'Not in a folder'}</h2>
             ${f ? `<button class="btn-sm" data-a="editfolder">Edit</button>` : ''}
-          </div>`;
+          </div>
+          ${sub.path.length > 2 ? `<p class="fd-crumbs">${sub.path.slice(0, -1).map(x =>
+            `<button data-view="${esc(x.id)}">${esc(x.name)}</button>`).join(' › ')} › <b>${esc(f.name)}</b></p>` : ''}
+          ${f ? `<div class="fd-subs">${sub.kids.map(k => folderTile(k, sub.box)).join('')}
+            <button class="fd-tile fd-new fd-small" data-a="newsub"><span class="fd-mosaic plus">+</span>
+              <span class="fd-name">Subfolder</span><span class="fd-n">inside ${esc(f.name)}</span></button></div>` : ''}`;
         })() : ''}
         <div class="filterwrap">
           <input class="wide" id="q" type="text" placeholder="${inFolder() ? 'Search this folder…' : inInbox() ? 'Search the Inbox — a creator, a word…' : 'Search swipes…'}" value="${esc(q)}">
@@ -595,8 +610,10 @@
         }).join('')}</div>`
         : inInbox() ? `<div class="empty"><b>${q ? 'Nothing in the Inbox matches' : 'Inbox zero'}</b>${q ? 'Try a different word.' :
             'New saves land here until they are in a folder. Import your saves from Instagram, Facebook and TikTok with the file button up top.'}</div>`
-        : inFolder() ? `<div class="empty"><b>Nothing in here yet</b>Hold swipes in All and tap <b>+ Folder</b>,
-            or paste links straight into this folder.</div>`
+        : inFolder() ? (sub.kids.length && !q ? `<p class="note" style="text-align:left;margin-top:4px">Nothing directly in this folder —
+            its swipes are in the folders above. Hold swipes in All and tap <b>+ Folder</b> to put some here.</p>`
+          : `<div class="empty"><b>Nothing in here yet</b>Hold swipes in All and tap <b>+ Folder</b>,
+            or paste links straight into this folder.</div>`)
         : `<div class="empty"><b>Nothing saved yet</b>Paste a link and break down why it worked while it's fresh.</div>`}
 
         <p class="note">${rows.length} entr${rows.length===1?'y':'ies'} · YouTube covers load automatically and Instagram posts show a live preview. Add your own cover from the entry for anything else.</p>
@@ -666,12 +683,24 @@
     }
 
     /* the folder tiles: a 2×2 of covers from inside, the name, how many */
+    /* a folder's tile: a 2×2 of covers from inside it (subfolders too), the
+       name, how many swipes and how many folders are inside */
+    const mosaic = list => `<span class="fd-mosaic">${[0,1,2,3].map(i => list[i]
+      ? `<i style="background-image:${coverFor(list[i])}"></i>` : '<i class="blank"></i>').join('')}</span>`;
+    function folderTile(f, box, kidsN){
+      const list = (box.deep && box.deep[f.id]) || box[f.id] || [];
+      const nk = kidsN != null ? kidsN : 0;
+      return `<button class="fd-tile" data-view="${esc(f.id)}">
+        ${mosaic(list)}
+        <span class="fd-name">${esc(f.emoji || '📁')} ${esc(f.name)}${f.pinned ? ' <em>📌</em>' : ''}</span>
+        <span class="fd-n">${list.length} swipe${list.length === 1 ? '' : 's'}${nk ? ` · ${nk} folder${nk === 1 ? '' : 's'}` : ''}</span></button>`;
+    }
     async function renderFolders(folders){
       const box = await SwipeFolders.contents();
-      await ensureThumbs([...new Set(Object.values(box).flatMap(l => (l || []).slice(0, 4).map(x => x.id)))]);
+      const top = await SwipeFolders.children(null);
+      const kidsN = {}; folders.forEach(f => { if(f.parent && folders.some(x => x.id === f.parent)) kidsN[f.parent] = (kidsN[f.parent] || 0) + 1; });
+      await ensureThumbs([...new Set(top.flatMap(f => (box.deep[f.id] || []).slice(0, 4)).concat(box.__none.slice(0, 4)).map(x => x.id))]);
       const inboxN = (await all()).filter(x => x.inbox).length;
-      const mosaic = list => `<span class="fd-mosaic">${[0,1,2,3].map(i => list[i]
-        ? `<i style="background-image:${coverFor(list[i])}"></i>` : '<i class="blank"></i>').join('')}</span>`;
       const tile = (id, emoji, name, list, pinned) => `<button class="fd-tile" data-view="${id}">
         ${mosaic(list)}
         <span class="fd-name">${esc(emoji)} ${esc(name)}${pinned ? ' <em>📌</em>' : ''}</span>
@@ -681,24 +710,31 @@
         ${embedded ? `<div class="pagehead"><h1 class="page-title">Swipe file</h1></div>` : ''}
         ${viewSwitch(inboxN)}
         <div class="fd-grid">
-          ${folders.map(f => tile(f.id, f.emoji || '📁', f.name, box[f.id] || [], f.pinned)).join('')}
+          ${top.map(f => folderTile(f, box, kidsN[f.id])).join('')}
           ${box.__none.length ? tile('__none', '🗂️', 'Not in a folder', box.__none, false) : ''}
           <button class="fd-tile fd-new" data-a="newfolder"><span class="fd-mosaic plus">+</span>
             <span class="fd-name">New folder</span><span class="fd-n">Back pain, study, crafts…</span></button>
         </div>
         ${folders.length ? '' : `<p class="note" style="text-align:left;margin-top:14px">Folders are for keeping
           things together — a folder for back pain, one for studying with your daughter, one for crafts.
-          A swipe can be in more than one.</p>`}
+          A swipe can be in more than one, and a folder can hold folders.</p>`}
       </div>`;
     }
 
     /* name, emoji, and whether it's pinned to the top */
-    function folderSheet(f, after){
+    async function folderSheet(f, after, inside){
       const isNew = !f;
-      const cur = f || { name:'', emoji:'📁', pinned:false };
-      App.sheet(`<h2>${isNew ? 'New folder' : 'Edit folder'}</h2>
+      const cur = f || { name:'', emoji:'📁', pinned:false, parent: inside || null };
+      /* where it can go: the top level, or any folder that isn't this one or inside it */
+      const no = f ? await SwipeFolders.within(f.id) : new Set();
+      const places = (await SwipeFolders.tree()).filter(x => !no.has(x.id));
+      App.sheet(`<h2>${isNew ? (cur.parent ? 'New subfolder' : 'New folder') : 'Edit folder'}</h2>
         <div class="field"><label for="fd-name">Name</label>
           <input id="fd-name" type="text" value="${esc(cur.name)}" placeholder="Back pain" autocomplete="off"></div>
+        <div class="field"><label for="fd-in">Inside</label>
+          <select id="fd-in"><option value="">— Top level (Folders) —</option>
+            ${places.map(x => `<option value="${esc(x.id)}"${cur.parent === x.id ? ' selected' : ''}>${'\u00A0\u00A0'.repeat(x.depth)}${esc(x.emoji || '📁')} ${esc(x.label)}</option>`).join('')}
+          </select></div>
         <div class="field"><label>Icon</label>
           <div class="fd-emoji">${SwipeFolders.EMOJI.map(e2 => `<button type="button" data-emo="${e2}"
             aria-pressed="${cur.emoji === e2}">${e2}</button>`).join('')}</div></div>
@@ -708,7 +744,7 @@
           <button class="btn-ghost" data-cancel>Cancel</button></div>
         ${isNew ? '' : `<button class="btn-ghost" data-del style="width:100%;margin-top:10px;color:var(--red);
           border-color:rgba(226,86,74,.4)">Delete folder</button>
-          <p class="hintline" style="margin:6px 0 0">The swipes in it stay in your swipe file.</p>`}`, sh => {
+          <p class="hintline" style="margin:6px 0 0">The swipes in it stay in your swipe file; folders inside it move up a level.</p>`}`, sh => {
         let emoji = cur.emoji || '📁';
         sh.addEventListener('click', async e => {
           const em = e.target.closest('[data-emo]');
@@ -716,17 +752,19 @@
             b.setAttribute('aria-pressed', String(b === em))); return; }
           if(e.target.closest('[data-cancel]')) return App.closeSheet();
           if(e.target.closest('[data-del]')){
-            if(!confirm(`Delete the folder "${cur.name}"? The swipes in it stay.`)) return;
+            if(!confirm(`Delete the folder "${cur.name}"? The swipes in it stay, and any folders inside it move up a level.`)) return;
+            const up = (await SwipeFolders.path(f.id)).slice(-2, -1)[0];
             await SwipeFolders.remove(f.id);
             App.closeSheet(); U.toast('Folder deleted');
-            view = 'folders'; return render();
+            view = up ? up.id : 'folders'; return render();
           }
           if(!e.target.closest('[data-save]')) return;
           const name = sh.querySelector('#fd-name').value.trim();
           if(!name) return U.toast('Name the folder first');
+          const parent = sh.querySelector('#fd-in').value || null;
           let saved;
-          if(isNew) saved = await SwipeFolders.create(name, emoji);
-          else saved = await SwipeFolders.update(f.id, { name, emoji, pinned: sh.querySelector('#fd-pin').checked });
+          if(isNew) saved = await SwipeFolders.create(name, emoji, parent);
+          else saved = await SwipeFolders.update(f.id, { name, emoji, parent, pinned: sh.querySelector('#fd-pin').checked });
           App.closeSheet();
           if(after) return after(saved);
           render();
@@ -738,10 +776,11 @@
 
     /* which folder should these go into? */
     async function pickFolder(ids, done){
-      const folders = await SwipeFolders.sorted();
+      const folders = await SwipeFolders.tree();
       App.sheet(`<h2>Add ${ids.length} to a folder</h2>
         <div class="group compact" style="margin:0 0 12px;max-height:50vh;overflow:auto">
-          ${folders.map(f => `<button class="row" data-pickf="${f.id}"><span class="lbl">${esc(f.emoji || '📁')} ${esc(f.name)}</span></button>`).join('')}
+          ${folders.map(f => `<button class="row" data-pickf="${f.id}" style="padding-left:${14 + f.depth * 18}px"><span class="lbl">${esc(f.emoji || '📁')} ${esc(f.name)}${
+            f.depth ? `<small style="display:block;color:var(--muted)">in ${esc(f.label.split(' › ').slice(0, -1).join(' › '))}</small>` : ''}</span></button>`).join('')}
         </div>
         <div class="field" style="display:flex;gap:8px">
           <input id="pf-new" type="text" placeholder="Or a new folder…" autocomplete="off" style="flex:1">
@@ -751,7 +790,7 @@
           if(e.target.closest('[data-cancel]')) return App.closeSheet();
           let fid = null, fname = '';
           const b = e.target.closest('[data-pickf]');
-          if(b){ fid = b.dataset.pickf; fname = (folders.find(x => x.id === fid) || {}).name; }
+          if(b){ fid = b.dataset.pickf; fname = (folders.find(x => x.id === fid) || {}).label; }
           if(e.target.closest('[data-pfnew]')){
             const n = sh.querySelector('#pf-new').value.trim();
             if(!n) return U.toast('Name the folder first');
@@ -769,7 +808,7 @@
     async function openPaste(){
       const existing = await all();
       const missing = existing.filter(needsDetails);
-      const pasteFolders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
+      const pasteFolders = window.SwipeFolders ? await SwipeFolders.tree() : [];
       const inApp = window.LinkMeta && LinkMeta.native();
       App.sheet(`
         <h2>Add links</h2>
@@ -781,7 +820,7 @@
           Links already in your swipe file are skipped.</p>
         ${pasteFolders.length ? `<div class="field"><label for="sw-folder">Save into a folder</label>
           <select id="sw-folder"><option value="">No folder</option>
-            ${pasteFolders.map(f => `<option value="${f.id}" ${view === f.id ? 'selected' : ''}>${esc(f.emoji || '📁')} ${esc(f.name)}</option>`).join('')}
+            ${pasteFolders.map(f => `<option value="${f.id}" ${view === f.id ? 'selected' : ''}>${'\u00A0\u00A0'.repeat(f.depth)}${esc(f.emoji || '📁')} ${esc(f.label)}</option>`).join('')}
           </select></div>` : ''}
         <div class="sheetcta">
           <button class="btn-primary" data-go>Add</button>
@@ -954,6 +993,7 @@
         const v = await SwipeTags.saveView(name, f); viewId = v.id; remember(); U.toast(`Saved “${name}”`); return render();
       }
       if(a && a.dataset.a === 'newfolder') return folderSheet(null, f => { view = f ? f.id : 'folders'; render(); });
+      if(a && a.dataset.a === 'newsub') return folderSheet(null, () => render(), view);
       if(a && a.dataset.a === 'editfolder'){
         const f = window.SwipeFolders ? await SwipeFolders.get(view) : null;
         return f ? folderSheet(f) : null;
@@ -1028,13 +1068,13 @@
             panel: {
               groups: async s => {
                 const groups = window.SwipeTags ? await SwipeTags.all() : [];
-                const folders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
+                const folders = window.SwipeFolders ? await SwipeFolders.tree() : [];
                 return groups.map(g => ({ k:g.id, label:g.name, add:true,
                     opts: g.tags.map(t => ({ p:'tag', v:t.id, label:t.name, color:t.color, on:(s.tagIds || []).includes(t.id) })) }))
                   .concat([{ k:'__chan', label:'Channel',
                     opts: CHANNELS.map(c => ({ p:'chan', v:c.n, label:c.n, color:c.c, on:(s.channels || []).includes(c.n) })) }])
                   .concat([{ k:'__fold', label:'Folder',
-                    opts: folders.map(fd => ({ p:'fold', v:fd.id, label:`${fd.emoji || '📁'} ${fd.name}`, on:(s.folders || []).includes(fd.id) })) }]);
+                    opts: folders.map(fd => ({ p:'fold', v:fd.id, label:`${fd.emoji || '📁'} ${fd.label}`, on:(s.folders || []).includes(fd.id) })) }]);
               },
               click: async (s, el) => {
                 const rec = await Store.get('swipes', s.id);
@@ -1771,13 +1811,13 @@
   /* ---------- the folders a swipe is in, as chips you tap on and off ---------- */
   async function entryFoldersHTML(s){
     if(!window.SwipeFolders) return '';
-    const folders = await SwipeFolders.sorted();
+    const folders = await SwipeFolders.tree();
     const esc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
     return `<div class="block">
       <h4>Folders</h4>
       <div class="opts" style="flex-wrap:wrap">
         ${folders.map(f => `<button class="opt" data-fold="${f.id}" aria-pressed="${(s.folders || []).includes(f.id)}"
-          >${esc(f.emoji || '📁')} ${esc(f.name)}</button>`).join('')}
+          >${esc(f.emoji || '📁')} ${esc(f.label)}</button>`).join('')}
         <button class="opt" data-a="foldnew">+ New folder</button>
       </div>
     </div>`;
@@ -1922,6 +1962,19 @@
     .fd-name em{font-style:normal;font-size:12px}
     .fd-n{display:block;padding:3px 10px 10px;font-size:12.5px;color:var(--muted)}
     .fd-head{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+    /* subfolders inside an open folder: a compact row that scrolls sideways,
+       so the videos below stay in view on a phone */
+    .fd-subs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;scrollbar-width:none}
+    .fd-subs::-webkit-scrollbar{display:none}
+    .fd-subs .fd-tile{flex:0 0 auto;display:grid;grid-template-columns:48px auto;grid-template-rows:auto auto;
+      align-items:center;column-gap:9px;width:auto;max-width:210px;min-height:60px;padding:6px 12px 6px 6px}
+    .fd-subs .fd-mosaic{grid-row:1 / span 2;width:48px;height:48px;border-radius:calc(var(--r) - 2px);overflow:hidden}
+    .fd-subs .fd-name{padding:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:end}
+    .fd-subs .fd-n{padding:0;font-size:12px;white-space:nowrap;align-self:start}
+    .fd-subs .fd-mosaic.plus{font-size:24px;border:1px dashed var(--line)}
+    .fd-crumbs{margin:-6px 0 12px;font-size:13px;color:var(--muted)}
+    .fd-crumbs button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit}
+    .fd-crumbs b{color:var(--cream);font-weight:600}
     .fd-head h2{flex:1;min-width:0;margin:0;font-family:var(--display),sans-serif;font-weight:900;font-size:22px;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .fd-back{padding:6px 10px;border:1px solid var(--line);border-radius:var(--r);background:none;

@@ -39,7 +39,7 @@
     const undo = [];                  /* { kind, before, thumb, index } */
     const tally = { filed:0, kept:0, deleted:0, skipped:0 };
     let cur = null;                   /* the swipe on screen */
-    let folders = window.SwipeFolders ? await SwipeFolders.sorted() : [];
+    let folders = window.SwipeFolders ? await SwipeFolders.tree() : [];
     const changed = () => params.onChange && params.onChange();
 
     async function load(){
@@ -80,7 +80,7 @@
 
         <div class="qs-folders">
           ${folders.map((f, i) => `<button class="qs-f" data-f="${f.id}" aria-pressed="${has.has(f.id)}">
-            ${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<span>${esc(f.emoji || '📁')} ${esc(f.name)}</span></button>`).join('')}
+            ${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<span>${esc(f.emoji || '📁')} ${esc(f.label || f.name)}</span></button>`).join('')}
           <button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>
         </div>
         <p class="qs-hint">${folders.length ? 'Tap a folder to file it and move on. Hold one to add it and stay.' : 'Make your first folder — cars, morning routine, editing tricks…'}</p>
@@ -197,7 +197,7 @@
       const n = (prompt('Name the new folder') || '').trim();
       if(!n) return;
       const f = await SwipeFolders.create(n, '📁');
-      folders = await SwipeFolders.sorted();
+      folders = await SwipeFolders.tree();
       if(f) await file(f.id);
     }
 
