@@ -6,12 +6,14 @@
 
      tap a folder      file it there, next one
      hold a folder     add it there and stay (for a second folder)
+     ▸ on a folder     opens its subfolders underneath (only main
+                       folders show until you open one)
      Keep              out of the Inbox with no folder
      Skip              to the back of the line
      Delete            gone (Undo brings it back)
      Undo              the last thing, whatever it was
 
-   On a keyboard: 1–9 for the first nine folders, K keep, S or → skip,
+   On a keyboard: 1–9 for the first nine folders on screen, K keep, S or → skip,
    D delete, Z or Backspace undo. */
 (function(){
   const esc = v => U.esc(v);
@@ -40,6 +42,44 @@
     const tally = { filed:0, kept:0, deleted:0, skipped:0 };
     let cur = null;                   /* the swipe on screen */
     let folders = window.SwipeFolders ? await SwipeFolders.tree() : [];
+    const open = new Set();           /* folders twirled open; stays open from video to video */
+    let shown = [];                   /* folder ids on screen, in order (for the 1–9 keys) */
+
+    /* who sits inside whom, from tree()'s order and depth */
+    function kidsMap(){
+      const m = new Map([[null, []]]), stack = [];
+      for(const f of folders){
+        stack.length = f.depth;
+        const pid = f.depth ? (stack[f.depth - 1] || null) : null;
+        if(!m.has(pid)) m.set(pid, []);
+        m.get(pid).push(f);
+        stack[f.depth] = f.id;
+      }
+      return m;
+    }
+
+    function folderChips(has){
+      const m = kidsMap();
+      shown = [];
+      const under = id => {                /* is the swipe in this folder or anything inside it */
+        const k = m.get(id) || [];
+        return k.some(c => has.has(c.id) || under(c.id));
+      };
+      const chips = pid => (m.get(pid) || []).map(f => {
+        const kids = m.get(f.id) || [];
+        const i = shown.push(f.id) - 1;
+        const isOpen = kids.length && open.has(f.id);
+        return `<span class="qs-fw${isOpen ? ' open' : ''}${!has.has(f.id) && under(f.id) ? ' has-in' : ''}">`
+          + `<button class="qs-f" data-f="${f.id}" aria-pressed="${has.has(f.id)}">`
+          + `${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<span>${esc(f.emoji || '📁')} ${esc(f.name)}</span></button>`
+          + (kids.length ? `<button class="qs-tw" data-tw="${f.id}" aria-expanded="${!!isOpen}" aria-label="${isOpen ? 'Close' : 'Open'} ${esc(f.name)}'s subfolders">`
+            + `<span>${kids.length}</span><i>▸</i></button>` : '')
+          + `</span>`
+          + (isOpen ? `<div class="qs-subs" data-in="${f.id}">${chips(f.id)}`
+            + `<button class="qs-f qs-new" data-q="newsub" data-p="${f.id}"><span>+ In ${esc(f.name)}</span></button></div>` : '');
+      }).join('');
+      return chips(null);
+    }
     const changed = () => params.onChange && params.onChange();
 
     async function load(){
@@ -79,11 +119,10 @@
         </div>
 
         <div class="qs-folders">
-          ${folders.map((f, i) => `<button class="qs-f" data-f="${f.id}" aria-pressed="${has.has(f.id)}">
-            ${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}<span>${esc(f.emoji || '📁')} ${esc(f.label || f.name)}</span></button>`).join('')}
+          ${folderChips(has)}
           <button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>
         </div>
-        <p class="qs-hint">${folders.length ? 'Tap a folder to file it and move on. Hold one to add it and stay.' : 'Make your first folder — cars, morning routine, editing tricks…'}</p>
+        <p class="qs-hint">${folders.length ? (folders.some(f => f.depth) ? 'Tap a folder to file it. ▸ opens its subfolders. Hold one to add it and stay.' : 'Tap a folder to file it and move on. Hold one to add it and stay.') : 'Make your first folder — cars, morning routine, editing tricks…'}</p>
 
         <div class="qs-acts">
           <button data-q="undo" ${undo.length ? '' : 'disabled'}>↶ Undo</button>
@@ -175,7 +214,7 @@
     async function file(fid){
       const f = folders.find(x => x.id === fid);
       await commit('file', s => { s.folders = [...new Set((s.folders || []).concat(fid))]; });
-      if(f) U.toast(`${f.emoji || '📁'} ${f.name}`);
+      if(f) U.toast(`${f.emoji || '📁'} ${f.label || f.name}`);
     }
 
     /* hold: add the folder, stay on this one */
@@ -185,18 +224,27 @@
       cur.folders = on ? cur.folders.filter(x => x !== fid) : (cur.folders || []).concat(fid);
       await Store.put('swipes', cur);
       undo.push({ kind:'hold', before, index: at });
-      const b = el.querySelector(`.qs-f[data-f="${fid}"]`);
-      if(b) b.setAttribute('aria-pressed', String(!on));
+      redrawChips();
       const u = el.querySelector('[data-q="undo"]'); if(u) u.disabled = false;
       const f = folders.find(x => x.id === fid);
       U.toast(on ? `Took it out of ${f ? f.name : 'that folder'}` : `Added to ${f ? f.name : 'that folder'} — tap another, or Keep`);
       if(navigator.vibrate) try { navigator.vibrate(15); } catch(e){}
     }
 
-    async function newFolder(){
-      const n = (prompt('Name the new folder') || '').trim();
+    function redrawChips(){
+      const box = el.querySelector('.qs-folders');
+      if(!box || !cur) return;
+      const y = window.scrollY, sc = el.querySelector('.view'), top = sc ? sc.scrollTop : 0;
+      box.innerHTML = folderChips(new Set(cur.folders || [])) + `<button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>`;
+      if(sc) sc.scrollTop = top;
+      window.scrollTo(0, y);
+    }
+
+    async function newFolder(parent){
+      const p = parent && folders.find(x => x.id === parent);
+      const n = (prompt(p ? `Name the new folder inside ${p.name}` : 'Name the new folder') || '').trim();
       if(!n) return;
-      const f = await SwipeFolders.create(n, '📁');
+      const f = await SwipeFolders.create(n, '📁', p ? p.id : null);
       folders = await SwipeFolders.tree();
       if(f) await file(f.id);
     }
@@ -223,6 +271,12 @@
         if(held){ held = false; return; }
         return cur && file(f.dataset.f);
       }
+      const tw = e.target.closest('[data-tw]');
+      if(tw){
+        const id = tw.dataset.tw;
+        if(open.has(id)) open.delete(id); else open.add(id);
+        return redrawChips();
+      }
       const q = e.target.closest('[data-q]');
       if(!q || q.disabled) return;
       const k = q.dataset.q;
@@ -231,6 +285,7 @@
       if(!cur) return;
       if(k === 'open'){ try { window.open(cur.url, '_blank', 'noopener'); } catch(err){} return; }
       if(k === 'new') return newFolder();
+      if(k === 'newsub') return newFolder(q.dataset.p);
       if(k === 'skip') return skip();
       if(k === 'keep') return commit('keep', () => {});
       if(k === 'del') return commit('del');
@@ -245,7 +300,7 @@
         e.preventDefault(); return doUndo();
       }
       if(!cur) return;
-      if(/^[1-9]$/.test(k) && folders[+k - 1]){ e.preventDefault(); return file(folders[+k - 1].id); }
+      if(/^[1-9]$/.test(k) && shown[+k - 1]){ e.preventDefault(); return file(shown[+k - 1]); }
       if(k === 'k'){ e.preventDefault(); return commit('keep', () => {}); }
       if(k === 's' || k === 'arrowright'){ e.preventDefault(); return skip(); }
       if(k === 'd' || k === 'delete'){ e.preventDefault(); return commit('del'); }
@@ -280,6 +335,19 @@
     .qs-f kbd{font:600 11px/1 ui-monospace,monospace;color:var(--dim, var(--muted));border:1px solid var(--line);
       border-radius:4px;padding:2px 4px}
     .qs-new{border-style:dashed;background:none;color:var(--muted)}
+    .qs-fw{display:inline-flex;align-items:stretch;position:relative}
+    .qs-fw .qs-f:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0;border-right:none}
+    .qs-tw{display:inline-flex;align-items:center;gap:5px;min-width:46px;padding:0 10px;border:1px solid var(--line);
+      border-left:1px solid #3a362e;border-radius:0 var(--r) var(--r) 0;background:var(--surface-2);color:var(--muted);
+      font-size:12px;cursor:pointer;touch-action:manipulation}
+    .qs-tw i{font-style:normal;font-size:15px;color:var(--cream);transition:transform .15s}
+    .qs-tw[aria-expanded="true"] i{transform:rotate(90deg)}
+    .qs-fw.open .qs-f,.qs-fw.open .qs-tw{border-color:#5a5246}
+    .qs-fw.has-in::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;
+      background:var(--orange)}
+    .qs-subs{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 2px;padding:8px 0 8px 12px;
+      border-left:2px solid var(--orange)}
+    .qs-subs .qs-f{min-height:40px;font-size:14px}
     .qs-hint{margin:8px 0 14px;font-size:12.5px;color:var(--muted)}
     .qs-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;position:sticky;bottom:0;padding:8px 0 4px;
       background:var(--bg)}
