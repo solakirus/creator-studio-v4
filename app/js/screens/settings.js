@@ -630,7 +630,7 @@
           if(e.target.closest('[data-now]')){
             const b = e.target.closest('[data-now]');
             b.disabled = true; b.textContent = 'Syncing…';
-            const r = await Sync.syncNow();
+            const r = await Sync.syncNow({ manual:true });
             App.closeSheet();
             U.toast(r.ok ? `Synced — ${r.got} in, ${r.sent} out` : (r.error || 'Sync is paused'));
             after && after(); return;

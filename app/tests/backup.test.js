@@ -126,6 +126,21 @@ const files = () => Object.keys(disk).sort();
   t('the file is on disk', files().length === 1);
   t('and the failure is recorded, not swallowed', r.failed.some(f => /server/.test(f)), r.failed.join(' '));
 
+  head('an emptied app never writes over a real backup (13 Dec 2026)');
+  reset();
+  const today = n => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `Creator Studio backups/creator-studio-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.json`; };
+  disk[today()] = JSON.stringify({ format:'creator-studio', data:{ swipes:new Array(400).fill({ id:'s', folders:['fd_fitness'] }) } });
+  const good = disk[today()];
+  global.Store.keys = async () => [];
+  await Backup.auto();
+  t('an empty app makes no automatic backup', disk[today()] === good && !written.some(w => w.startsWith('write:')), written.join(' '));
+  global.Store.keys = async st => st === 'swipes' ? ['a', 'b', 'c', 'd', 'e', 'f'] : [];
+  r = await Backup.run('records');
+  t('a much smaller one doesn\'t replace today\'s', disk[today()] === good, files().join(' '));
+  t('it is kept beside it, under its own name', files().some(f => /-smaller\.json$/.test(f)) && r.ok, files().join(' '));
+  r = await Backup.run('records');
+  t('and the next one still leaves it alone', disk[today()] === good);
+
   head('it does not run twice in a day, and can be turned off');
   reset();
   await Backup.auto();

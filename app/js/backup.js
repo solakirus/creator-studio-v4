@@ -125,7 +125,18 @@
       await setState(st); return { ok:false, error: st[kind + 'Error'] };
     }
 
-    const name = nameFor(kind, new Date());
+    let name = nameFor(kind, new Date());
+    /* Never write a much smaller file over today's: an app whose data was
+       just cleared made an empty backup over the day's good one (Dec 2026).
+       The smaller one gets its own name; the bigger one stays. */
+    try {
+      const Fs = fsPlugin();
+      const had = Fs && await Fs.stat({ path: `${FOLDER}/${name}`, directory:'DOCUMENTS' }).catch(() => null);
+      if(had && had.size && text.length < had.size * 0.6){
+        const d = new Date();
+        name = name.replace(/\.json$/, `-${pad(d.getHours())}${pad(d.getMinutes())}-smaller.json`);
+      }
+    } catch(e){}
     const done = [], failed = [];
 
     try { const r = await writeFile(name, text); if(r) done.push('file:' + r.where); }
@@ -167,6 +178,13 @@
          paint the row red every single day, and a warning that is always on
          is one you stop reading. Settings asks for a tap instead. */
       if(!canWriteSilently() && !st.server) return;
+      /* an empty app (just installed, or its data cleared) has nothing worth
+         a backup — and making one would push the real ones out of the seven kept */
+      try {
+        let n = 0;
+        for(const k of ['swipes', 'tasks', 'vlogs', 'clips']){ n += (await Store.keys(k)).length; if(n >= 5) break; }
+        if(n < 5) return;
+      } catch(e){}
       const now = Date.now();
       if(!st.recordsAt || now - st.recordsAt > EVERY) await run('records');
       const s2 = await state();

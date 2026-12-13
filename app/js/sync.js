@@ -244,6 +244,49 @@
     } finally { if(timer) clearTimeout(timer); }
   }
 
+  /* A page of changes, each handed to onChange as it arrives (jsonstream.js),
+     so a page full of GIFs and clips never sits in memory whole — on a phone
+     that closed the app (Dec 2026). The time limit counts from the last piece
+     received, not the start: a big page on slow Wi-Fi is fine while it moves. */
+  async function pageOf(cfg, since, onChange){
+    const path = `/sync/${APP}?since=${since}`;
+    const canStream = global.JsonStream && typeof TextDecoder !== 'undefined' && typeof ReadableStream !== 'undefined';
+    if(!canStream){
+      const r = await call(cfg, 'GET', path);
+      for(const c of (r.changes || [])) await onChange(c);
+      return r;
+    }
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timer = null;
+    const arm = () => { if(!ctl) return; clearTimeout(timer); timer = setTimeout(() => ctl.abort(), TIMEOUT); };
+    try {
+      arm();
+      const r = await fetch(cfg.server + path, { headers: { 'Authorization': 'Bearer ' + cfg.token }, signal: ctl ? ctl.signal : undefined });
+      if(r.status === 401) throw new Error('The server did not accept the token');
+      if(!r.ok) throw new Error('The server answered ' + r.status);
+      if(!r.body || !r.body.getReader){
+        const j = await r.json();
+        for(const c of (j.changes || [])) await onChange(c);
+        return j;
+      }
+      const p = JsonStream.page(async c => { clearTimeout(timer); await onChange(c); arm(); });
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      for(;;){
+        arm();
+        const { done, value } = await rd.read();
+        if(done) break;
+        await p.push(dec.decode(value, { stream:true }));
+      }
+      await p.push(dec.decode());
+      return await p.end();
+    } catch(e){
+      if(e && e.name === 'AbortError') throw new Error('The server took too long to answer');
+      if(e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || ''))
+        throw new Error('Could not reach the server — check the address, and that you are on home Wi-Fi or Tailscale is on');
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+
   /* Ask the server who it is and what it already holds for this app. */
   async function probe(server, token){
     const cfg = { server: clean(server), token: String(token || '').trim() };
@@ -414,11 +457,10 @@
     if(!fresh.size) return 0;
     let since = 0, changed = 0;
     for(;;){
-      const r = await call(cfg, 'GET', `/sync/${APP}?since=${since}`);
-      for(const c of (r.changes || [])){
-        if(c.deviceId === me || !fresh.has(c.store)) continue;
+      const r = await pageOf(cfg, since, async c => {
+        if(c.deviceId === me || !fresh.has(c.store)) return;
         if(await apply(c, kp)) changed++;
-      }
+      });
       since = r.cursor || since;
       if(!r.more) break;
     }
@@ -435,19 +477,28 @@
        0 out" on an empty device. An empty device starts from the beginning. */
     if(since && !(await localCount())){ since = 0; await setMeta('cursor', 0); }
     for(;;){
-      const r = await call(cfg, 'GET', `/sync/${APP}?since=${since}`);
-      for(const c of (r.changes || [])){
-        if(c.deviceId === me) continue;          /* our own, echoed back */
+      const r = await pageOf(cfg, since, async c => {
+        if(c.deviceId === me) return;            /* our own, echoed back */
         if(await apply(c, kp)) changed++;
-      }
+      });
       since = r.cursor || since;
       await setMeta('cursor', since);
       if(!r.more) return changed;
     }
   }
 
+  /* If the app closed in the middle of a sync, the next start doesn't sync by
+     itself (it would close again the same way); Sync now in Settings still
+     does, and a sync that finishes clears it. */
+  const BUSY = 'cs4-sync-busy';
+  const ls = (k, v) => { try { if(v === undefined) return localStorage.getItem(k); if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){ return null; } };
+  let held = false;
+  function heldBack(){ return held; }
+
   async function syncNow(opts){
     if(running) return running;
+    const manual = !!(opts && opts.manual);
+    if(held && !manual) return { ok:false, skipped:true, held:true };
     running = (async () => {
       const cfg = await config();
       if(!cfg.server || !cfg.token || cfg.paused) return { ok:false, skipped:true };
@@ -456,6 +507,7 @@
         return note({ ok:false, error:'Offline — changes are saved here and will go up later' });
       if(!global.Transfer || !Transfer.encode) return note({ ok:false, error:'Sync could not start' });
       const me = await deviceId();
+      ls(BUSY, String(Date.now()));
       try {
         await loadClock();
         /* pull first: what other devices changed is combined with what is
@@ -464,10 +516,11 @@
         const sent = await push(cfg, me);
         try { await setMeta('clock', clockSeen); } catch(e){}
         if(got) refresh();
+        held = false;
         return note({ ok:true, sent, got, at: Date.now() });
       } catch(e){
         return note({ ok:false, error: e.message || String(e) });
-      }
+      } finally { ls(BUSY, null); }
     })();
     try { return await running; } finally { running = null; emit(); }
   }
@@ -627,6 +680,10 @@
   /* ------------------------------------------------ when to run */
   function start(){
     if(typeof document === 'undefined') return;
+    if(ls(BUSY)){
+      held = true; ls(BUSY, null);
+      setTimeout(() => { try { U.toast('Sync is paused — the app closed during the last one. Settings → Sync → Sync now to try again.', 7000); } catch(e){} }, 3000);
+    }
     setTimeout(() => offerRestored().catch(() => 0).then(() => syncNow()), 2500);
     document.addEventListener('visibilitychange', () => {
       if(document.visibilityState === 'visible') syncNow();
@@ -637,7 +694,7 @@
     }, EVERY);
   }
 
-  global.Sync = { syncNow, connect, moveServer, disconnect, probe, localCount, status, setPaused, touch, touchMany, offerRestored, conflicts, useOther, dismissConflict, LOCAL_STORES,
+  global.Sync = { syncNow, heldBack, connect, moveServer, disconnect, probe, localCount, status, setPaused, touch, touchMany, offerRestored, conflicts, useOther, dismissConflict, LOCAL_STORES,
                   onChange: f => listeners.push(f), APP };
   start();
 })(window);

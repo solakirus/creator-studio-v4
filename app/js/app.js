@@ -62,7 +62,7 @@
     const s = global.Sync ? await Sync.status().catch(() => null) : null;
     if(s && s.connected){
       if(btn) btn.classList.add('busy');
-      try { await Sync.syncNow(); U.toast('Sent — the phone, the iPad and the laptop get it the next time they sync (when opened, or within 3 minutes)'); }
+      try { await Sync.syncNow({ manual:true }); U.toast('Sent — the phone, the iPad and the laptop get it the next time they sync (when opened, or within 3 minutes)'); }
       catch(e){ U.toast('Couldn’t reach the sync server — ' + (e.message || e) + '. It sends by itself once it can.'); }
       finally { if(btn) btn.classList.remove('busy'); }
       return;
