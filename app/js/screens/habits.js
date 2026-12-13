@@ -14,6 +14,22 @@
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const todayKey = () => Habits.keyOf(Date.now());
 
+  /* A habit's follow-along videos (guidelight.js). A habit made from a swipe
+     before these existed counts that swipe as its first. */
+  async function guidesOf(h){
+    if(!h) return [];
+    if(Array.isArray(h.guides) && h.guides.length) return h.guides;
+    if(h.swipeId){
+      try {
+        const sw = await Store.get('swipes', h.swipeId);
+        if(sw && sw.url) return [{ id:'gl_' + sw.id, swipeId:sw.id, url:sw.url, title:sw.title || '', author:sw.author || '', note:'' }];
+      } catch(e){}
+    }
+    return [];
+  }
+  const HB_NOTE = { title:'What to watch for', hint:'How long to hold it, the cue, what to feel, which side first…',
+    ph:'Hold 30s each side, breathe out into it, keep the back flat' };
+
   /* ------------------------------------------------ styles, once */
   (function(){
     if(document.getElementById('habits-css')) return;
@@ -21,6 +37,10 @@
     st.id = 'habits-css';
     st.textContent = `
       .hb-year{display:flex;align-items:center;gap:6px;margin:0 0 4px}
+      .hb-gl{margin:0 0 18px}
+      .hb-watch{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--hb, var(--line));background:none;
+        color:var(--hb, var(--cream));font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px}
+      .hb-row.done .hb-watch{opacity:.5}
       .hb-year h1{margin:0;font-family:var(--display),sans-serif;font-weight:900;font-size:38px;letter-spacing:-.025em;line-height:1}
       .hb-year .kick{margin:0 0 0 8px;align-self:flex-end;padding-bottom:4px;font-family:var(--display),sans-serif;
         font-weight:900;font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--amber)}
@@ -310,9 +330,11 @@
   function mountHabit(el, params){
     const year = (params && params.year) || new Date().getFullYear();
 
+    let hab = null;      /* the habit as drawn, with its videos — GuideLight edits it */
     async function render(){
       const h = await Habits.get(params.id);
       if(!h){ el.innerHTML = Screens.bar({ title:'Habit' }) + '<div class="view"><p class="hb-sub">This habit was removed.</p></div>'; return; }
+      hab = { ...h, guides: await guidesOf(h) };
       const idx = await Habits.facts();
       const tk = todayKey();
       const s = Habits.score(h, year, idx, tk);
@@ -359,6 +381,9 @@
         actions:'<button class="btn-sm" data-a="edit">Edit</button>' }) + `
       <div class="view" style="--hb:${h.color}">
         <p class="hb-sub" style="margin-top:4px">${esc(Habits.goalLabel(h))} · fills from ${esc(Habits.sourceLabel(h, seriesName))}</p>
+        ${global.GuideLight ? `<div class="hb-capsrow"><p class="hb-caps amber">Follow along</p>
+          <small>${hab.guides.length ? 'tap one to watch' : 'videos to do it with'}</small></div>
+        <div id="glHost" class="hb-gl">${GuideLight.html(hab, { intro: hab.guides.length ? '' : 'Add the swipes or links that show how — they\'re a tap away on Today when it\'s time.', notePrompt:'+ What to watch for' })}</div>` : ''}
         <div class="hb-stats two">
           <div class="hb-stat"><b style="color:${h.color}">${s.pct == null ? '–' : s.pct + '%'}</b><span>Year so far</span></div>
           <div class="hb-stat"><b>${h.per === 'week' ? s.hit + '<small> / ' + s.of + '</small>' : (s.hit | 0) + '<small> / ' + s.of + '</small>'}</b>
@@ -379,7 +404,12 @@
           ? 'It puts a task on <b>Today</b> for each of its days. Tick it there, or tap a day above.'
           : 'Nothing to tick here: it fills itself from ' + esc(Habits.sourceLabel(h, seriesName)) + '.'}</div>
       </div>`;
+      if(global.GuideLight) GuideLight.fill(el, hab.guides);
     }
+
+    if(global.GuideLight) GuideLight.wire(el, { get: () => hab, noteWords: HB_NOTE,
+      save: async nh => { hab = { ...(await Habits.save(nh)), guides: nh.guides }; params.onChange && params.onChange(); },
+      redraw: () => render() });
 
     el.addEventListener('click', async e => {
       if(e.target.closest('[data-a="edit"]')){
@@ -647,6 +677,7 @@
       return `<div class="hb-row${dn ? ' done' : ''}" style="--hb:${h.color}">
         ${own ? `<button class="hb-tick" data-hb-tick="${own.id}" aria-pressed="${dn}" aria-label="${dn ? 'Undo' : 'Tick'} ${esc(h.name)}">${dn ? '✓' : ''}</button>` : `<i class="hb-dot"></i>`}
         <button class="hb-nm" data-hb-open="${esc(h.id)}"><b>${esc(h.name)}</b><small>${word}</small></button>
+        ${(h.guides && h.guides.length) || h.swipeId ? `<button class="hb-watch" data-hb-watch="${esc(h.id)}" aria-label="Watch how: ${esc(h.name)}" title="Watch how">▶</button>` : ''}
         ${amt && !dn ? `<button class="bump" data-hb-bump="${own.id}" aria-label="Add 1${h.source.unit ? ' ' + esc(h.source.unit) : ''}">+1</button>` : ''}
       </div>`;
     }).join('');
@@ -728,6 +759,13 @@
         await Store.put('tasks', t);
         Data.invalidate('tasks');
         App.refreshTab();
+        return;
+      }
+      const watch = e.target.closest('[data-hb-watch]');
+      if(watch){
+        e.stopPropagation(); e.preventDefault();
+        const g = await guidesOf(await Habits.get(watch.dataset.hbWatch));
+        if(g.length && global.GuideLight) GuideLight.play(g, 0);
         return;
       }
       if(e.target.closest('[data-hb-year]')){

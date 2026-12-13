@@ -71,6 +71,8 @@
       at: h.at || '',
       /* v4: made from a swipe (a routine to follow) — its daily task links it */
       swipeId: h.swipeId || null,
+      /* v4: videos to follow along with (guidelight.js), from the swipe file or a link */
+      guides: Array.isArray(h.guides) ? h.guides.filter(g => g && g.url) : [],
       order: h.order == null ? Date.now() : h.order,
       createdKey: h.createdKey || keyOf(Date.now()),
       createdAt: h.createdAt || Date.now(),

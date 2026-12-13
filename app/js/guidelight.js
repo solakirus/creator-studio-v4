@@ -29,16 +29,17 @@
     return `${g.length} video${g.length === 1 ? '' : 's'} · ${nameOf(g[0])}`.slice(0, 70);
   }
 
-  function html(v){
+  function html(v, o){
     const g = list(v);
-    return `<p class="hintline" style="margin:0 0 12px">The look you're chasing this week. Write what to take
-      from each one — pacing, the grade, a transition — and it shows in Shoot mode too.</p>
+    const intro = o && o.intro != null ? o.intro : `The look you're chasing this week. Write what to take
+      from each one — pacing, the grade, a transition — and it shows in Shoot mode too.`;
+    return `${intro ? `<p class="hintline" style="margin:0 0 12px">${intro}</p>` : ''}
       ${g.map((x, k) => `<div class="gl-card" data-glid="${esc(x.id)}">
         <button class="gl-cov" data-gl="play" data-k="${k}" data-glcover="${esc(x.id)}" aria-label="Play ${esc(nameOf(x))}"><span>▶</span></button>
         <div class="gl-txt">
           <b>${k === 0 && g.length > 1 ? '<i class="gl-main">Main</i> ' : ''}${esc(nameOf(x))}</b>
           <small>${esc([x.author && nameOf(x) !== '@' + x.author ? '@' + x.author : '', x.swipeId ? 'Swipe file' : site(x.url)].filter(Boolean).join(' · '))}</small>
-          <button class="gl-note${x.note ? '' : ' empty'}" data-gl="note" data-k="${k}">${x.note ? esc(x.note) : '+ What to take from it'}</button>
+          <button class="gl-note${x.note ? '' : ' empty'}" data-gl="note" data-k="${k}">${x.note ? esc(x.note) : esc((o && o.notePrompt) || '+ What to take from it')}</button>
         </div>
         <div class="gl-ops">
           ${g.length > 1 && k > 0 ? `<button class="btn-sm" data-gl="main" data-k="${k}" title="Make this the main one">↑</button>` : ''}
@@ -102,28 +103,31 @@
 
   /* ---------------- adding ---------------- */
 
-  function noteSheet(cur, onSave){
-    App.sheet(`<h2 style="margin:0 0 4px">What to take from it</h2>
-      <p class="hintline" style="margin:0 0 10px">The pacing, the colour, a camera move, how they talk to camera…</p>
-      <div class="field"><textarea id="gl-n" rows="3" placeholder="Fast cuts on the beat, warm grade, handheld close-ups">${esc(cur || '')}</textarea></div>
+  const NOTE = { title:'What to take from it', hint:'The pacing, the colour, a camera move, how they talk to camera…', ph:'Fast cuts on the beat, warm grade, handheld close-ups' };
+  function noteSheet(cur, onSave, w){
+    w = w || NOTE;
+    App.sheet(`<h2 style="margin:0 0 4px">${esc(w.title)}</h2>
+      <p class="hintline" style="margin:0 0 10px">${esc(w.hint)}</p>
+      <div class="field"><textarea id="gl-n" rows="3" placeholder="${esc(w.ph)}">${esc(cur || '')}</textarea></div>
       <div class="sheetcta"><button class="btn-primary" data-ok>Save</button></div>`, sh => {
-      const t = sh.querySelector('#gl-n'); setTimeout(() => t.focus(), 50);
+      const t = sh.querySelector('#gl-n'); setTimeout(() => { if(!sh.contains(document.activeElement)) t.focus(); }, 50);
       sh.querySelector('[data-ok]').addEventListener('click', () => { App.closeSheet(); onSave(t.value.trim()); });
     });
   }
 
-  function linkSheet(onAdd){
+  function linkSheet(onAdd, w){
+    w = w || NOTE;
     App.sheet(`<h2 style="margin:0 0 10px">Paste a link</h2>
       <div class="field"><label for="gl-u">YouTube, Instagram, TikTok, Facebook…</label>
         <input id="gl-u" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…"></div>
       <div class="field"><label for="gl-t">Name it (optional)</label>
         <input id="gl-t" type="text" placeholder="Fetched for you where the site allows"></div>
-      <div class="field"><label for="gl-n2">What to take from it</label>
-        <textarea id="gl-n2" rows="2" placeholder="Fast cuts on the beat, warm grade…"></textarea></div>
+      <div class="field"><label for="gl-n2">${esc(w.title)}</label>
+        <textarea id="gl-n2" rows="2" placeholder="${esc(w.ph)}"></textarea></div>
       <p class="hintline" id="gl-msg" style="margin:0"></p>
       <div class="sheetcta"><button class="btn-primary" data-ok>Add</button></div>`, sh => {
       const $ = q => sh.querySelector(q);
-      setTimeout(() => $('#gl-u').focus(), 50);
+      setTimeout(() => { if(!sh.contains(document.activeElement) || document.activeElement === document.body) $('#gl-u').focus(); }, 50);
       (async () => { try { const c = navigator.clipboard && await navigator.clipboard.readText(); if(c && /^https?:\/\//.test(c.trim()) && !$('#gl-u').value) $('#gl-u').value = c.trim(); } catch(e){} })();
       $('[data-ok]').addEventListener('click', async () => {
         let url = $('#gl-u').value.trim();
@@ -173,7 +177,7 @@
       box.addEventListener('click', e => {
         const b = e.target.closest('[data-sw]');
         if(!b) return;
-        if(taken.has(b.dataset.sw)) return U.toast('Already one of this week\'s');
+        if(taken.has(b.dataset.sw)) return U.toast('Already added');
         const s = all.find(x => x.id === b.dataset.sw);
         App.closeSheet();
         onAdd({ id:gid(), swipeId:s.id, url:s.url, title:s.title || '', author:s.author || '', note:'' });
@@ -192,11 +196,11 @@
       const g = list(v), k = +b.dataset.k, a = b.dataset.gl;
       const keep = async () => { v.guides = g; await o.save(v); o.redraw(); };
       if(a === 'play') return play(g, k);
-      if(a === 'rm'){ if(!confirm(`Take “${nameOf(g[k])}” off this week's guiding light?`)) return; g.splice(k, 1); return keep(); }
+      if(a === 'rm'){ if(!confirm(`Remove “${nameOf(g[k])}”?`)) return; g.splice(k, 1); return keep(); }
       if(a === 'main'){ g.unshift(g.splice(k, 1)[0]); return keep(); }
-      if(a === 'note') return noteSheet(g[k].note, n => { g[k].note = n; keep(); });
-      if(a === 'link') return linkSheet(x => { g.push(x); keep(); U.toast('Added to the guiding light'); });
-      if(a === 'swipe') return swipeSheet(g, x => { g.push(x); keep(); noteSheet('', n => { if(n){ x.note = n; keep(); } }); });
+      if(a === 'note') return noteSheet(g[k].note, n => { g[k].note = n; keep(); }, o.noteWords);
+      if(a === 'link') return linkSheet(x => { g.push(x); keep(); U.toast('Added'); }, o.noteWords);
+      if(a === 'swipe') return swipeSheet(g, x => { g.push(x); keep(); noteSheet('', n => { if(n){ x.note = n; keep(); } }, o.noteWords); });
     });
   }
 
