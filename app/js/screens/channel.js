@@ -40,7 +40,8 @@
 
       /* covers you uploaded yourself win over an embed, same as the swipe file */
       try {
-        const blobs = await Store.allMap('swipe-thumb');
+        /* only this channel's covers, not the whole swipe file's (store.js getMany) */
+        const blobs = await Store.getMany('swipe-thumb', swipes.map(s => s.id));
         Object.values(thumbs).forEach(URL.revokeObjectURL);
         thumbs = {};
         Object.entries(blobs).forEach(([k, b]) => thumbs[k] = URL.createObjectURL(b));

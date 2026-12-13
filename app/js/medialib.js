@@ -209,7 +209,9 @@
   /* frames kept for tasks (the task-frames store), shaped like Library items */
   async function keptItems(){
     let recs = [];
-    try { recs = (await Store.all('task-frames')).values; } catch(e){ recs = []; }
+    /* one at a time, without the files (store.js scan) */
+    try { recs = await Store.scan('task-frames', r => r && r.uid ? { uid:r.uid, kind:r.kind, name:r.name, label:r.label,
+      caption:r.caption, bytes:r.bytes, keptAt:r.keptAt, mime:r.mime } : undefined); } catch(e){ recs = []; }
     return recs.filter(r => r && r.uid).map(r => ({ uid:r.uid, id:r.uid, src:'tf', kind:r.kind || 'image',
       name:r.name || 'frame', label:r.label || '', caption:r.caption || '', link:'', page:'', bytes:r.bytes || 0,
       createdAt:r.keptAt || 0, mime:r.mime || '', big:'', source:'', tags:[], from:'' }));
@@ -219,7 +221,10 @@
      frame, never shown in the Library's grids */
   async function refItems(){
     let recs = [];
-    try { recs = (await Store.all('ref-clips')).values; } catch(e){ recs = []; }
+    /* one at a time; the clip and GIF stay where they are — only whether
+       there is one, and its size */
+    try { recs = await Store.scan('ref-clips', r => r && r.id ? { id:r.id, title:r.title, url:r.url, at:r.at,
+      clip: r.clip ? { size:r.clip.size || 0 } : null, gif: r.gif ? { size:r.gif.size || 0 } : null } : undefined); } catch(e){ recs = []; }
     const out = [];
     for(const r of recs){
       if(!r || !r.id) continue;

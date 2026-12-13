@@ -151,6 +151,39 @@
       t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
     });
   }
+  /* One record at a time, keeping only what pick() returns. For stores that
+     hold files (frames, clips): getAll() hands every one over in one go, and
+     on the phone that can stop the app — the Swipe File did, Dec 2026. */
+  async function scan(store, pick){
+    const d = await db();
+    return new Promise((res,rej)=>{
+      const out = [];
+      const t = d.transaction(store,'readonly'), r = t.objectStore(store).openCursor();
+      r.onsuccess = () => {
+        const c = r.result;
+        if(!c) return;
+        try { const x = pick ? pick(c.value, c.primaryKey) : c.primaryKey; if(x !== undefined) out.push(x); } catch(e){}
+        c.continue();
+      };
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
+    });
+  }
+  /* just these keys → { key: value }, missing ones left out; one request each */
+  async function getMany(store, ids){
+    const want = [...new Set((ids || []).filter(k => k != null))];
+    if(!want.length) return {};
+    const d = await db();
+    return new Promise((res,rej)=>{
+      const out = {};
+      const t = d.transaction(store,'readonly'), st = t.objectStore(store);
+      want.forEach(k => { const r = st.get(k); r.onsuccess = () => { if(r.result !== undefined) out[k] = r.result; }; });
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('Reading ' + store + ' was stopped'));
+    });
+  }
   async function allMap(store){
     const { keys, values } = await all(store);
     const out = {}; keys.forEach((k,i) => out[k] = values[i]); return out;
@@ -182,5 +215,5 @@
   }
   const names = () => Object.keys(STORES);
 
-  global.Store = { db, get, all, keys, allMap, put, del, clear, names };
+  global.Store = { db, get, all, keys, scan, getMany, allMap, put, del, clear, names };
 })(window);

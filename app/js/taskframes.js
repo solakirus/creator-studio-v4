@@ -53,6 +53,12 @@
   async function all(store){
     try { return (await Store.all(store)).values || []; } catch(e){ return []; }
   }
+  /* the kept frames without their files, one at a time (store.js scan):
+     reading them all at once can stop the app on the phone */
+  async function keptList(){
+    try { return await Store.scan(STORE, r => r && r.uid ? { uid:r.uid, keptAt:r.keptAt || 0, bytes:r.bytes || 0 } : undefined); }
+    catch(e){ return []; }
+  }
 
   /* is a task still in its window? No day = no date = kept while it exists. */
   async function taskLive(t, cutoff){
@@ -119,7 +125,7 @@
     /* the phone's Library is copies of the laptop's: it never makes copies for the others */
     if(MediaLib.phone && MediaLib.phone()) return { copied:0, tooBig:0, missing:0 };
     want = want || await wanted();
-    const have = new Set((await all(STORE)).map(r => r.uid));
+    const have = new Set((await keptList()).map(r => r.uid));
     const need = [...want].filter(u => !have.has(u));
     if(!need.length) return { copied:0, tooBig:0, missing:0 };
     let lib;
@@ -155,7 +161,7 @@
   async function sweep(want){
     want = want || await wanted();
     let removed = 0;
-    for(const r of await all(STORE)){
+    for(const r of await keptList()){
       if(!r || !r.uid || want.has(r.uid)) continue;
       if(r.keptAt && now() - r.keptAt < GRACE) continue;
       await Store.del(STORE, r.uid);
@@ -173,7 +179,7 @@
         const want = await wanted();
         const k = await keep(want);
         const removed = await sweep(want);
-        last = { at:now(), ...k, removed, kept:(await all(STORE)).length };
+        last = { at:now(), ...k, removed, kept:(await keptList()).length };
         return last;
       } catch(e){
         console.warn('task frames', e);
@@ -201,7 +207,7 @@
 
   /* what a frame's size and count look like, for Settings */
   async function stats(){
-    const recs = await all(STORE);
+    const recs = await keptList();
     return { count:recs.length, bytes:recs.reduce((n, r) => n + (r.bytes || 0), 0), last };
   }
 

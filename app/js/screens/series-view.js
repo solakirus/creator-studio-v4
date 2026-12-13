@@ -31,7 +31,8 @@
         swipes = r.values;
       } catch(e){ swipes = []; }
       try {
-        const blobs = await Store.allMap('swipe-thumb');
+        /* only the covers of swipes tied to a series, not the whole swipe file's */
+        const blobs = await Store.getMany('swipe-thumb', swipes.filter(x => x.barSeries).map(x => x.id));
         Object.values(thumbs).forEach(URL.revokeObjectURL);
         thumbs = {};
         Object.entries(blobs).forEach(([k, b]) => thumbs[k] = URL.createObjectURL(b));
