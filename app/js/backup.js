@@ -188,7 +188,12 @@
       const now = Date.now();
       if(!st.recordsAt || now - st.recordsAt > EVERY) await run('records');
       const s2 = await state();
-      if(canWriteSilently() && (!s2.fullAt || now - s2.fullAt > EVERY_FULL)) await run('full');
+      /* The weekly copy with every picture is one file built in memory. On the
+         laptop that's fine; on a phone holding the laptop's frames and clips
+         it is hundreds of MB and closes the app. The phone's pictures are on
+         nastime through Sync, so the phone keeps the daily records copy only. */
+      const phone = !!(global.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform() === 'android');
+      if(!phone && canWriteSilently() && (!s2.fullAt || now - s2.fullAt > EVERY_FULL)) await run('full');
     } catch(e){ console.warn('[backup]', e && e.message); }
   }
 

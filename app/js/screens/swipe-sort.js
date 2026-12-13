@@ -42,6 +42,18 @@
     const tally = { filed:0, kept:0, deleted:0, skipped:0 };
     let cur = null;                   /* the swipe on screen */
     let folders = window.SwipeFolders ? await SwipeFolders.tree() : [];
+    /* ✨ suggestions (foldersuggest.js): learned from everything already filed */
+    let sugM = window.FolderSuggest ? FolderSuggest.model(values, folders) : null;
+    const pathOf = id => { const f = folders.find(x => x.id === id); return f ? (f.label || f.name) : ''; };
+    function sugRow(){
+      if(!sugM || !cur) return '';
+      const list = FolderSuggest.suggest(sugM, cur, 3);
+      if(!list.length) return '';
+      return `<div class="qs-sug"><span class="qs-sugl">✨ Suggested</span>${list.map(x => {
+        const f = folders.find(y => y.id === x.id) || {};
+        return `<button class="qs-f qs-sf" data-f="${x.id}" data-sug="1"${x.why ? ` title="${esc(x.why)}"` : ''}><span>${esc(f.emoji || '📁')} ${esc(pathOf(x.id))}</span></button>`;
+      }).join('')}</div>`;
+    }
     const open = new Set();           /* folders twirled open; stays open from video to video */
     let shown = [];                   /* folder ids on screen, in order (for the 1–9 keys) */
 
@@ -119,6 +131,7 @@
         </div>
 
         <div class="qs-folders">
+          ${sugRow()}
           ${folderChips(has)}
           <button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>
         </div>
@@ -213,6 +226,7 @@
 
     async function file(fid){
       const f = folders.find(x => x.id === fid);
+      if(sugM && cur) FolderSuggest.learn(sugM, cur, fid);
       await commit('file', s => { s.folders = [...new Set((s.folders || []).concat(fid))]; });
       if(f) U.toast(`${f.emoji || '📁'} ${f.label || f.name}`);
     }
@@ -222,6 +236,7 @@
       const before = JSON.parse(JSON.stringify(cur));
       const on = (cur.folders || []).includes(fid);
       cur.folders = on ? cur.folders.filter(x => x !== fid) : (cur.folders || []).concat(fid);
+      if(!on && sugM) FolderSuggest.learn(sugM, cur, fid);
       await Store.put('swipes', cur);
       undo.push({ kind:'hold', before, index: at });
       redrawChips();
@@ -235,7 +250,7 @@
       const box = el.querySelector('.qs-folders');
       if(!box || !cur) return;
       const y = window.scrollY, sc = el.querySelector('.view'), top = sc ? sc.scrollTop : 0;
-      box.innerHTML = folderChips(new Set(cur.folders || [])) + `<button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>`;
+      box.innerHTML = sugRow() + folderChips(new Set(cur.folders || [])) + `<button class="qs-f qs-new" data-q="new"><span>+ New folder</span></button>`;
       if(sc) sc.scrollTop = top;
       window.scrollTo(0, y);
     }
@@ -246,6 +261,7 @@
       if(!n) return;
       const f = await SwipeFolders.create(n, '📁', p ? p.id : null);
       folders = await SwipeFolders.tree();
+      if(window.FolderSuggest) try { sugM = FolderSuggest.model((await Store.all('swipes')).values, folders); } catch(e){}
       if(f) await file(f.id);
     }
 
@@ -335,6 +351,9 @@
     .qs-f kbd{font:600 11px/1 ui-monospace,monospace;color:var(--dim, var(--muted));border:1px solid var(--line);
       border-radius:4px;padding:2px 4px}
     .qs-new{border-style:dashed;background:none;color:var(--muted)}
+    .qs-sug{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 0 10px;margin:0 0 2px;border-bottom:1px solid var(--line)}
+    .qs-sugl{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--orange);width:100%}
+    .qs-sf{border-color:var(--orange)!important;background:rgba(251,105,0,.1)!important}
     .qs-fw{display:inline-flex;align-items:stretch;position:relative}
     .qs-fw .qs-f:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0;border-right:none}
     .qs-tw{display:inline-flex;align-items:center;gap:5px;min-width:46px;padding:0 10px;border:1px solid var(--line);

@@ -64,6 +64,9 @@ const FILES = ['task-frames', 'ref-clips', 'swipe-thumb', 'swipe-preview', 'lib-
   const tidy = await p.evaluate(() => TaskFrames.run());
   ok(tidy && !tidy.error, 'the frame tidy-up runs', tidy);
 
+  /* the daily backup's export (photos left out) reads one record at a time too */
+  const ex = await p.evaluate(async () => { const d = await Transfer.exportAll({ photos:false }); return { vlogs:(d.data.vlogs || []).length, swipes:(d.data.swipes || []).length, frames:(d.data['task-frames'] || []).length, size:JSON.stringify(d).length }; });
+  ok(ex.vlogs === 1 && ex.swipes === 30 && ex.size < 400000, 'the backup\'s export has the records, without the files', ex);
   const bulk = await p.evaluate(() => window.__bulk);
   ok(bulk.length === 0, 'no store of files was read whole', bulk);
 

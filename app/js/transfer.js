@@ -94,7 +94,15 @@
     for(const [s, keyPath] of Object.entries(shape)){
       if(only && !only.includes(s)) continue;
       let got;
-      try { got = await Store.all(s); } catch(e){ console.warn('Could not read', s, e); continue; }
+      /* one record at a time (store.js scan): getAll on a store of pictures
+         or frames is what froze the phone — and the daily backup with it,
+         which is why the phone never had one (Dec 2026) */
+      try {
+        if(Store.scan){
+          const pairs = await Store.scan(s, (v, k) => [k, v]);
+          got = { keys: pairs.map(x => x[0]), values: pairs.map(x => x[1]) };
+        } else got = await Store.all(s);
+      } catch(e){ console.warn('Could not read', s, e); continue; }
       if(keyPath){
         const rows = [];
         for(const v of got.values){
