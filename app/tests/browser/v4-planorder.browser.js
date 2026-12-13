@@ -55,7 +55,7 @@ async function fingerDrag(p, from, to){
     });
     await p.waitForTimeout(1600);
     const order = () => p.$$eval(`${top} .view > .epblk`, xs => xs.map(x => x.dataset.blk).join());
-    ok(await order() === 'quarter,challenge,stands,week,research,film' && (await p.$$(`${top} .epgrip`)).length === 6, 'every section has a ⠿ to move it', await order());
+    ok(await order() === 'quarter,challenge,stands,week,research,guide,film' && (await p.$$(`${top} .epgrip`)).length === 7, 'every section has a ⠿ to move it', await order());
     /* What to film up top, above the challenge */
     if(name === 'laptop') await drag(p, `${top} [data-blk="film"] .epgrip`, `${top} [data-blk="challenge"]`, { top:true });
     else await fingerDrag(p, `${top} [data-blk="film"] .epgrip`, `${top} [data-blk="quarter"]`);

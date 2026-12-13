@@ -503,7 +503,7 @@
     /* v4: the order of the Plan's sections (yours, for every episode — synced)
        and your default week (weekdefault.js) */
     const PLAN_ORDER_KEY = 'vlog-plan-order';
-    const PLAN_BLOCKS = ['quarter', 'challenge', 'stands', 'week', 'research', 'film'];
+    const PLAN_BLOCKS = ['quarter', 'challenge', 'stands', 'week', 'research', 'guide', 'film'];
     let planOrder = null, planDefault = null;
     let focusDay = null;     /* which day Shoot is showing */
     let weekSources = [];    /* and its own — this week's specifics */
@@ -772,7 +772,7 @@
     }
     function render0(){
       if(!v){ Screens.pop(); return; }
-      if(mode === 'plan'){ const r = renderPlan(); planArrange(); return r; }
+      if(mode === 'plan'){ const r = renderPlan(); planArrange(); if(window.GuideLight) GuideLight.fill(el, GuideLight.list(v)); return r; }
       if(mode === 'week') return renderWeek();
       if(mode === 'outline' && window.EditLine) return renderEdit();
       const prevView = el.querySelector('.view');
@@ -1329,6 +1329,10 @@
         </div>`, true)}
         </div>
 
+        ${window.GuideLight ? `<div class="epblk" data-blk="guide">
+        ${fold('guide', 'Guiding light', GuideLight.sub(v), `<div id="glHost">${GuideLight.html(v)}</div>`, true)}
+        </div>` : ''}
+
         <div class="epblk" data-blk="film">
         <div class="sec"><h2>What to film</h2><div class="rule"></div>
           <span class="alt">${segs.length}</span><span class="epgrip" title="Drag to move this section — your order is kept for every episode" aria-label="Move this section">⠿</span></div>
@@ -1390,7 +1394,10 @@
       const blks = [...view.querySelectorAll(':scope > .epblk')];
       if(blks.length && planOrder){
         const anchor = blks[blks.length - 1].nextSibling;
-        const rank = k => { const i = planOrder.indexOf(k); return i < 0 ? 100 + PLAN_BLOCKS.indexOf(k) : i; };
+        const rank = k => { const i = planOrder.indexOf(k); if(i >= 0) return i;
+          /* a section newer than your saved order: just before the next one it comes before by default */
+          const nx = PLAN_BLOCKS.slice(PLAN_BLOCKS.indexOf(k) + 1).find(n => planOrder.includes(n));
+          return nx ? planOrder.indexOf(nx) - 0.5 : 100 + PLAN_BLOCKS.indexOf(k); };
         blks.slice().sort((a, b) => rank(a.dataset.blk) - rank(b.dataset.blk)).forEach(b => view.insertBefore(b, anchor));
       }
       DragSort.wire(view, { item:'.epblk', handle:'.epgrip', axis:'y',
@@ -2117,6 +2124,17 @@
         Screens.pop();
       }
     });
+
+    /* Guiding light: its own buttons; only its section redraws */
+    if(window.GuideLight) GuideLight.wire(el, { get: () => v,
+      save: async nv => { v = nv; await save(); },
+      redraw: () => {
+        const h = el.querySelector('#glHost');
+        if(!h) return render();
+        h.innerHTML = GuideLight.html(v);
+        const sm = el.querySelector('details[data-epfold="guide"] > summary .s'); if(sm) sm.textContent = GuideLight.sub(v);
+        GuideLight.fill(el, GuideLight.list(v));
+      } });
 
     await load();
     render();

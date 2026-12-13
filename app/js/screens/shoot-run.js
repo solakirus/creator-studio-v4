@@ -252,6 +252,13 @@
     const qParams = (k, extra) => { const x = Q[k]; return { ...(x.id ? { id:x.id } : { host:ShotList.hostBeat(x.vlogId, x.beatId) }), queue:Q, qi:k, onChange:params.onChange, ...(extra || {}) }; };
     if(Q) nextTask = Q[qi + 1] ? { title:Q[qi + 1].title, q:qi + 1 } : null;
     else await findNext();
+    /* the episode's guiding light (guidelight.js): the video you're styling it after */
+    let guides = [];
+    try {
+      const vid = (Q && Q[qi] && Q[qi].vlogId) || t.vlogId;
+      const ep = vid && global.GuideLight ? await Store.get('vlogs', vid) : null;
+      guides = ep ? GuideLight.list(ep) : [];
+    } catch(e){ guides = []; }
     const goTask = () => {
       if(!nextTask) return;
       if(Q) return Screens.replace('shoot-run', qParams(nextTask.q));
@@ -368,6 +375,7 @@
           <p class="sr-k">Shot ${num(s)}${s.j != null ? ` · part ${s.j + 1} of ${s.of} · ${esc(s.parent)}` : ''}${s.role ? ' · ' + esc(s.role) : ''}${s.beat ? ' · ' + esc(s.beat) : ''}</p>
           <p class="sr-t">${esc(s.text)}</p>
           ${s.note ? `<p class="sr-note">${esc(s.note)}</p>` : ''}
+          ${guides.length ? GuideLight.shootButton(guides) : ''}
           ${s.vref && global.RefClip ? `<button class="sr-tw sr-vref" data-vref title="${esc(s.vref.n || 'Play just that section')}">▶ Reference · ${esc(RefClip.site(s.vref.url))} · ${esc(RefClip.label(s.vref))}</button>` : ''}
           ${s.lines.length ? `<button class="sr-tw${scriptOpen ? ' on' : ''}" data-script aria-expanded="${scriptOpen}">${TW} ${scriptOpen ? 'Hide the script' : `Script for this shot · ${s.lines.length} line${s.lines.length === 1 ? '' : 's'}`}</button>
             ${scriptOpen ? `<div class="sr-lines">${s.lines.map(l => `<div class="sr-line"><i class="${l.k || 'vo'}">${KIND[l.k] || 'VO'}</i><span>${esc(l.t)}</span></div>`).join('')}</div>` : ''}` : ''}
@@ -449,6 +457,7 @@
         return;
       }
       if(e.target.closest('[data-srdev]')){ (async () => { const d = await Devices.pick('What are you shooting on?', Devices.last()); if(d !== null){ Devices.setLast(d); render(); } })(); return; }
+      if(e.target.closest('[data-srguide]')) return GuideLight.play(guides, 0);
       if(e.target.closest('[data-vref]')){ const s = shots[at]; if(s && s.vref) RefClip.play(s.vref, s.text); return; }
       if(e.target.closest('[data-script]')){ scriptOpen = !scriptOpen; try { localStorage.setItem('cs4.sr.script', scriptOpen ? '1' : '0'); } catch(err){} return render(); }
       if(e.target.closest('[data-prev]')) return go(at - 1);
@@ -468,6 +477,7 @@
     const onKey = e => {
       if(!el.isConnected){ document.removeEventListener('keydown', onKey); return; }
       if(/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+      if(global.SwipePlayer && SwipePlayer.isOpen()) return;      /* watching the guiding light */
       if(e.key === 'ArrowRight') go(at + 1);
       else if(e.key === 'ArrowLeft') go(at - 1);
       else if(e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); got(); }
