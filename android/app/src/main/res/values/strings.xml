@@ -28,4 +28,6 @@
 	<string name="cw_desc_day">Day count, streak and today\'s tally</string>
 	<string name="cw_name_capture">Capture</string>
 	<string name="cw_desc_capture">Opens Quick capture</string>
+	<string name="cw_name_week">Week</string>
+	<string name="cw_desc_week">Your week day by day: arrows for other weeks, tap a day for its list</string>
 </resources>

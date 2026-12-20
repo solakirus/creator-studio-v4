@@ -90,6 +90,24 @@ final class CSWidgetStore {
         prefs(c).edit().putString("queue", next.toString()).commit();
     }
 
+    // ---------- the Week widget: which week and day each one shows ----------
+
+    static int weekOffset(Context c, int id) {
+        return prefs(c).getInt("week." + id + ".off", 0);
+    }
+
+    static String weekSelected(Context c, int id) {
+        return prefs(c).getString("week." + id + ".sel", null);
+    }
+
+    static synchronized void weekSave(Context c, int id, int off, String sel) {
+        prefs(c).edit().putInt("week." + id + ".off", off).putString("week." + id + ".sel", sel).commit();
+    }
+
+    static synchronized void weekForget(Context c, int id) {
+        prefs(c).edit().remove("week." + id + ".off").remove("week." + id + ".sel").commit();
+    }
+
     /** Hand the queue to the app. The items stay shown as done until the next snapshot. */
     static synchronized JSONArray takeQueue(Context c) {
         JSONArray q = array(c, "queue");

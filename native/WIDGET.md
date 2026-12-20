@@ -1,6 +1,6 @@
 # Home-screen widgets
 
-Seven widgets, all drawn from one snapshot the app sends (`app/js/widget.js`):
+Eight widgets, all drawn from one snapshot the app sends (`app/js/widget.js`):
 
 | Widget | Class | Size | Shows | Tap |
 |---|---|---|---|---|
@@ -11,6 +11,15 @@ Seven widgets, all drawn from one snapshot the app sends (`app/js/widget.js`):
 | **Workout** | `CSWidgetWorkout` | 3×2 | Today's workout task: routine, exercises, minutes | **Start** starts the routine, **Done** |
 | **Day** | `CSWidgetSmall` | 2×2 | Day count, streak, tally | Today |
 | **Capture** | `CSWidgetCapture` | 2×2 | — | Quick capture |
+| **Week** | `CSWidgetWeek` | 4×4 | ‹ › week, the seven days with a dot per kind of thing, the picked day's items scrolling underneath | a day picks it; a row opens it; the box ticks it; the title goes back to this week |
+
+**Week** (2026-12-20) reads `snapshot.week`: every day from the Sunday two weeks
+back to eight ahead, `{ from, to, today, days: { "YYYY-MM-DD": [{ id, title, at,
+sub, type, done, check, link }] } }`, type film/edit/post/habit/task for the
+colour. Which week and day each placed widget shows is kept per widget id
+(`CSWidgetStore.week*`). The list is a `ListView` fed by `CSWidgetWeekService`;
+its taps go through `CSWidgetTap` (one template for a list: `cs4://tick/<id>`
+ticks, `cs4://go/...` opens). Test: `app/tests/browser/v4-widget-week.browser.js`.
 
 `CSWidgetProvider`, `CSWidgetSmall` and `CSWidgetShoot` keep the class names of the
 three widgets from before 2026-11-22 (Day, Small, Filming): Android identifies a

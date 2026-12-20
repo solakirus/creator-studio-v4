@@ -79,6 +79,20 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/cs_widget_capture_info" />
         </receiver>
 
+        <!-- Week (2026-12-20): ‹ › change the week, a day picks it, its items
+             scroll underneath. The list comes from CSWidgetWeekService; taps in
+             it go through CSWidgetTap (a tick, or open the item). -->
+        <receiver android:name=".CSWidgetWeek" android:exported="true" android:label="@string/cw_name_week">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/cs_widget_week_info" />
+        </receiver>
+        <service android:name=".CSWidgetWeekService" android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity android:name=".CSWidgetTap" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="" android:launchMode="standard" />
+
         <!-- A check box or Done on a widget, without opening the app -->
         <receiver android:name=".CSWidgetAction" android:exported="false" />
 

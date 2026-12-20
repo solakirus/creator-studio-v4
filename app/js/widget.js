@@ -122,6 +122,9 @@
       items.sort(byTime);
       S.items = items;
 
+      /* ---- the Week widget: two weeks back to eight ahead, by date ---- */
+      try { S.week = await weekSpan(day); } catch(e){ console.warn('Widget: week unavailable', e); }
+
       /* the one you would do next: first undone, in the order they sit */
       const next = tasks.find(t => t.view !== 'done');
       if(next){ out.next = next.title || 'Untitled'; out.nextAt = next.at || ''; }
@@ -159,6 +162,49 @@
       }
     } catch(e){ console.warn('Widget snapshot failed', e); }
     return out;
+  }
+
+  /* Every day from the Sunday two weeks back to eight weeks ahead, each with
+     its items in time order: tasks (habits, filming, editing, posting, the
+     rest) and vlog beats scheduled onto it. The Week widget (CSWidgetWeek)
+     pages through these with its arrows; days are by date, so the widget
+     stays right across midnight without the app. */
+  const TYPE_OF = t => (t.kind === 'shoot' || shots(t)) ? 'film' : t.kind === 'edit' ? 'edit'
+    : t.kind === 'publish' ? 'post' : t.habitId ? 'habit' : 'task';
+  async function weekSpan(todayN){
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const from = new Date(now); from.setDate(from.getDate() - from.getDay() - 14);
+    const to = new Date(from); to.setDate(to.getDate() + 7 * 10 - 1);
+    const dateOfDay = n => { const d = new Date(now); d.setDate(d.getDate() + (n - todayN)); return iso(d); };
+    const fromIso = iso(from), toIso = iso(to);
+    const days = {};
+    const add = (k, it) => { if(k < fromIso || k > toIso) return; (days[k] = days[k] || []).push(it); };
+
+    for(const t of await Data.tasks()){
+      if(typeof t.day !== 'number') continue;
+      const type = TYPE_OF(t), sh = shots(t);
+      const bits = [];
+      if(t.kind && KIND[t.kind] && type !== 'task') { /* the colour says it */ }
+      else if(t.cad && t.cad !== 'Workout') bits.push(t.cad);
+      if(sh) bits.push(`${sh.got}/${sh.total} shots`);
+      else if((t.subs || []).length) bits.push(`${t.subs.filter(x => x.done).length}/${t.subs.length} steps`);
+      add(dateOfDay(t.day), { id: String(t.id), title: t.title || 'Untitled', at: t.at || '', type,
+        sub: bits.join(' · '), done: t.view === 'done', check: true,
+        link: sh && t.view !== 'done' ? link('shootrun', t.id) : link('task', t.id) });
+    }
+    try {
+      const { values: vlogs } = await Store.all('vlogs');
+      vlogs.forEach(v => {
+        const acts = v.acts || (v.beats ? [{ beats:v.beats }] : []);
+        acts.forEach(a => (a.beats || []).filter(b => typeof b.day === 'number' && !b.taskId).forEach(b => {
+          const n = (b.shots || []).length, got = (b.shots || []).filter(x => x.done).length;
+          add(dateOfDay(b.day), { id: null, title: `${v.title || 'Vlog'} · ${b.title || 'Sequence'}`, at: b.at || '', type: 'film',
+            sub: n ? `${got}/${n} shots` : '', done: !!b.done || (n > 0 && got === n), check: false, link: link('vlog', v.id) });
+        }));
+      });
+    } catch(e){}
+    Object.values(days).forEach(l => l.sort((a, b) => (a.done - b.done) || byTime(a, b)));
+    return { from: fromIso, to: toIso, today: iso(now), days };
   }
 
   /* ---- check-offs made on the home screen ---- */
@@ -230,5 +276,5 @@
     } catch(e){}
   })();
 
-  global.Widget = { available, snapshot, push, refresh, applyQueue };
+  global.Widget = { available, snapshot, push, refresh, applyQueue, weekSpan };
 })(window);

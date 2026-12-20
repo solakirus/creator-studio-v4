@@ -134,6 +134,7 @@ final class CSWidgetRender {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PROVIDERS[kind]));
             if (ids != null && ids.length > 0) update(c, m, ids, kind);
         }
+        CSWidgetWeek.updateAll(c);      // the Week widget draws itself (2026-12-20)
     }
 
     static void update(Context c, AppWidgetManager m, int[] ids, int kind) {
@@ -155,6 +156,7 @@ final class CSWidgetRender {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PROVIDERS[kind]));
             if (ids != null && ids.length > 0) out.put(NAMES[kind]);
         }
+        if (CSWidgetWeek.placed(c)) out.put("week");
         return out;
     }
 

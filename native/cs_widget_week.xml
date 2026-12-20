@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Week. Goes in: android/app/src/main/res/layout/cs_widget_week.xml
+     ‹ › change the week, a day picks it, its items scroll underneath. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/cs_widget_bg" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="10dp" android:paddingBottom="6dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/w_kprev" android:layout_width="34dp" android:layout_height="34dp" android:gravity="center" android:background="@drawable/cs_pill_day" android:text="‹" android:textColor="#FFEDE5D2" android:textSize="20sp" android:contentDescription="Previous week"/>
+        <LinearLayout android:id="@+id/w_khead" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal">
+            <TextView android:id="@+id/w_ktitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="THIS WEEK" android:textColor="#FFFB6900" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.08"/>
+            <TextView android:id="@+id/w_krange" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dec 20 – 26" android:textColor="#FFA9A395" android:textSize="11sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/w_knext" android:layout_width="34dp" android:layout_height="34dp" android:gravity="center" android:background="@drawable/cs_pill_day" android:text="›" android:textColor="#FFEDE5D2" android:textSize="20sp" android:contentDescription="Next week"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+        <LinearLayout android:id="@+id/w_kd0" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="0dp">
+            <TextView android:id="@+id/w_kdw0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd4" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd5" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_kd6" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/cs_pill_day" android:paddingTop="5dp" android:paddingBottom="4dp" android:layout_marginStart="3dp">
+            <TextView android:id="@+id/w_kdw6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S" android:textColor="#FFA9A395" android:textSize="10sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdn6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20" android:textColor="#FFEDE5D2" android:textSize="15sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_kdt6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="7sp" android:letterSpacing="0.15" android:maxLines="1"/>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="9dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <TextView android:id="@+id/w_ksel" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Sunday, Dec 20" android:textColor="#FFEDE5D2" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/w_kcount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4 items" android:textColor="#FFA9A395" android:textSize="11sp"/>
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="2dp">
+        <ListView android:id="@+id/w_klist" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none"/>
+        <TextView android:id="@+id/w_kempty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="Nothing planned" android:textColor="#FFA9A395" android:textSize="13sp" android:paddingStart="8dp" android:paddingEnd="8dp"/>
+    </FrameLayout>
+</LinearLayout>

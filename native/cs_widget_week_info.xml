@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How the launcher offers and sizes it. Goes in: android/app/src/main/res/xml/cs_widget_week_info.xml
+     updatePeriodMillis 30 min: the app redraws it whenever something changes;
+     the timer only moves "today" on after midnight. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="140dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="4"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/cs_widget_week"
+    android:previewLayout="@layout/cs_widget_week"
+    android:description="@string/cw_desc_week"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />
