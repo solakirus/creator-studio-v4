@@ -125,6 +125,18 @@
       /* ---- the Week widget: two weeks back to eight ahead, by date ---- */
       try { S.week = await weekSpan(day); } catch(e){ console.warn('Widget: week unavailable', e); }
 
+      /* ---- the production widgets: timeline, stage board, deadlines (schedule.js) ---- */
+      try {
+        if(global.Schedule){
+          const P = await Schedule.production(null, 14);
+          const keep = d => Object.fromEntries(Object.entries(d).filter(([k]) => k >= P.from && k <= P.to));
+          S.production = { from: P.from, to: P.to, today: P.today, n: 14, stages: P.stages,
+            videos: P.timeline.slice(0, 8).map(x => ({ title: x.title, days: keep(x.days), stage: x.stage, link: x.link })),
+            more: Math.max(0, P.timeline.length - 8),
+            due: P.due.slice(0, 5).map(x => ({ title: x.title, inDays: x.inDays, sub: x.sub, link: x.link })) };
+        }
+      } catch(e){ console.warn('Widget: production unavailable', e); }
+
       /* the one you would do next: first undone, in the order they sit */
       const next = tasks.find(t => t.view !== 'done');
       if(next){ out.next = next.title || 'Untitled'; out.nextAt = next.at || ''; }

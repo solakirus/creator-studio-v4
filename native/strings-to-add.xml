@@ -35,3 +35,9 @@
 <string name="cw_desc_capture">Opens Quick capture</string>
 <string name="cw_name_week">Week</string>
 <string name="cw_desc_week">Your week day by day: arrows for other weeks, tap a day for its list</string>
+<string name="cw_name_gantt">Production timeline</string>
+<string name="cw_desc_gantt">Every video\'s shoot, edit and post days over two weeks</string>
+<string name="cw_name_stages">Pipeline</string>
+<string name="cw_desc_stages">How many videos are at plan, shoot, edit and post</string>
+<string name="cw_name_due">Due next</string>
+<string name="cw_desc_due">What\'s due to post next, with a countdown</string>

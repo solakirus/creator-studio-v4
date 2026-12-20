@@ -503,7 +503,7 @@
     /* v4: the order of the Plan's sections (yours, for every episode — synced)
        and your default week (weekdefault.js) */
     const PLAN_ORDER_KEY = 'vlog-plan-order';
-    const PLAN_BLOCKS = ['quarter', 'challenge', 'stands', 'week', 'research', 'guide', 'film'];
+    const PLAN_BLOCKS = ['quarter', 'challenge', 'stands', 'week', 'research', 'schedule', 'guide', 'film'];
     let planOrder = null, planDefault = null;
     let focusDay = null;     /* which day Shoot is showing */
     let weekSources = [];    /* and its own — this week's specifics */
@@ -772,7 +772,7 @@
     }
     function render0(){
       if(!v){ Screens.pop(); return; }
-      if(mode === 'plan'){ const r = renderPlan(); planArrange(); if(window.GuideLight) GuideLight.fill(el, GuideLight.list(v)); return r; }
+      if(mode === 'plan'){ const r = renderPlan(); planArrange(); if(window.GuideLight) GuideLight.fill(el, GuideLight.list(v)); mountSchedule(); return r; }
       if(mode === 'week') return renderWeek();
       if(mode === 'outline' && window.EditLine) return renderEdit();
       const prevView = el.querySelector('.view');
@@ -1328,6 +1328,10 @@
           <button class="btn-ghost" data-a="rs-link" style="flex:1">Link existing</button>
         </div>`, true)}
         </div>
+
+        ${window.Schedule ? `<div class="epblk" data-blk="schedule">
+        ${fold('schedule', 'Schedule', 'Shoot, edit and post days', `<div id="schHost"></div>`, true)}
+        </div>` : ''}
 
         ${window.GuideLight ? `<div class="epblk" data-blk="guide">
         ${fold('guide', 'Guiding light', GuideLight.sub(v), `<div id="glHost">${GuideLight.html(v)}</div>`, true)}
@@ -2124,6 +2128,21 @@
         Screens.pop();
       }
     });
+
+    /* Schedule (schedule.js): shoot, edit and post days; its folded line says how many */
+    function scheduleLine(days){
+      const n = t => Object.values(days || {}).filter(x => x === t).length;
+      const bits = ['film', 'edit', 'post'].filter(n).map(t => `${n(t)} ${Schedule.LABEL[t].toLowerCase()}`);
+      return bits.length ? bits.join(' · ') : 'Shoot, edit and post days';
+    }
+    function mountSchedule(){
+      const h = el.querySelector('#schHost');
+      if(!h || !window.Schedule) return;
+      const sub = el.querySelector('details[data-epfold="schedule"] > summary .s');
+      Schedule.mount(h, { kind:'vlog', get: () => v, put: async nv => { v = nv; await save(); },
+        onChange: days => { if(sub) sub.textContent = scheduleLine(days); } });
+      Schedule.daysOf('vlog', v).then(d => { if(sub) sub.textContent = scheduleLine(d); }).catch(() => {});
+    }
 
     /* Guiding light: its own buttons; only its section redraws */
     if(window.GuideLight) GuideLight.wire(el, { get: () => v,

@@ -14,8 +14,8 @@
   /* The clip page is split by stage so you only see what the job in hand needs.
      A section can sit on more than one tab; it is the same data either way. */
   const TABS = {
-    plan:  ['ready','refs','purposeGrp','scriptGrp','cta'],
-    shoot: ['shootCard','notes','refs'],
+    plan:  ['ready','sched','refs','purposeGrp','scriptGrp','cta'],
+    shoot: ['sched','shootCard','notes','refs'],
     edit:  ['editSteps','editLine','cutlist','versionsEdit','notes'],
     post:  ['versionsPost','titles','caption','metric']
   };
@@ -139,6 +139,7 @@
     let tpls = [];            /* version templates, built-in and your own */
     let focusV = null;        /* the version you are working on right now */
     let refsOpen = null;      /* remembers whether References was left open */
+    let schedOpen = false;    /* and Schedule */
     let swipeTitles = {};     /* titles for swipes linked to single versions */
     let tab = null;           /* plan · shoot · edit · post */
     injectVersionCSS();
@@ -319,6 +320,12 @@
             `<button class="cp-gap w${g.w}" data-jump="${g.k}"><i></i>${g.t}<span class="go">fix</span></button>`).join('')
           : `<p style="margin:0;font-size:14px;color:var(--green)">Nothing missing. Go shoot it.</p>`}
         </div>`;
+      /* the days it's shot, edited and posted (schedule.js) */
+      S.sched = window.Schedule ? `
+        <details class="cp-sec" id="sec-sched"${schedOpen ? ' open' : ''}>
+          <summary>Schedule<span class="n" data-schn>shoot, edit and post days</span>${CHEV}</summary>
+          <div class="cp-body"><div id="clipSched"></div></div>
+        </details>` : '';
       S.refs = `
         <details class="cp-sec" id="sec-refs"${(refsOpen === null ? p.swipeIds.length > 0 : refsOpen) ? ' open' : ''}>
           <summary>References<span class="n">${p.swipeIds.length
@@ -496,6 +503,16 @@
 
       if(scroll) el.querySelector('.view').scrollTop = scroll;
       autoGrow();
+      const schSec = el.querySelector('#sec-sched');
+      if(schSec){
+        schSec.addEventListener('toggle', () => { schedOpen = schSec.open; });
+        const line = days => { const n = t => Object.values(days || {}).filter(x => x === t).length;
+          const b = ['film', 'edit', 'post'].filter(n).map(t => `${n(t)} ${Schedule.LABEL[t].toLowerCase()}`);
+          const sm = el.querySelector('[data-schn]'); if(sm) sm.textContent = b.length ? b.join(' · ') : 'shoot, edit and post days'; };
+        Schedule.mount(el.querySelector('#clipSched'), { kind:'clip', get: () => clip,
+          put: async r => { clip.schedule = r.schedule; await flushClip(); }, onChange: line });
+        Schedule.daysOf('clip', clip).then(line).catch(() => {});
+      }
       const refsSec = el.querySelector('#sec-refs');
       if(refsSec) refsSec.addEventListener('toggle', () => { refsOpen = refsSec.open; });
       const cs = el.querySelector('#clipShots');

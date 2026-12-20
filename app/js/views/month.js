@@ -15,6 +15,9 @@
       d:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
     { v:'months',   label:'Months',   screen:'months',
       d:'M5 21V4M5 4h11l-2 4 2 4H5' },
+    /* 2026-12-20: every video's shoot, edit and post days (screens/production.js) */
+    { v:'production', label:'Timeline', screen:'production',
+      d:'M4 6h9M8 12h10M6 18h7M4 4v16' },
     /* Creator Studio 3: the laptop Planner's week board — the laptop opens on it */
     { v:'week',     label:'Week',     screen:'week-board',
       d:'M3 5h18v15H3zM3 9h18M8.5 9v11M14 9v11' }

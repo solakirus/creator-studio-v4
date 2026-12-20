@@ -44,7 +44,7 @@ const top = '.screen:last-child';
 
   const order = await p.$$eval(`${top} .view > .epblk`, xs => xs.map(x => x.dataset.blk).join());
   ok(/guide/.test(order), 'Guiding light is a Plan section', order);
-  ok(order === 'guide,film,quarter,challenge,stands,week,research', 'with an order saved before it existed, it sits just above What to film', order);
+  ok(order === 'schedule,guide,film,quarter,challenge,stands,week,research', 'with an order saved before it existed, it sits just above What to film', order);
   ok(!!(await p.$(`${top} [data-blk="guide"] .epgrip`)), 'it has a ⠿ to move it like the others');
   const det = `${top} details[data-epfold="guide"]`;
   ok(await p.$eval(det, d => !d.open), 'folded to start with (not in the way)');

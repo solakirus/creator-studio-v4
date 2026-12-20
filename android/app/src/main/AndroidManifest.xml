@@ -93,6 +93,20 @@
             android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="" android:launchMode="standard" />
 
+        <!-- Production (2026-12-20): timeline, stage board, deadlines — drawn by CSWidgetProd -->
+        <receiver android:name=".CSWidgetGantt" android:exported="true" android:label="@string/cw_name_gantt">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/cs_widget_gantt_info" />
+        </receiver>
+        <receiver android:name=".CSWidgetStages" android:exported="true" android:label="@string/cw_name_stages">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/cs_widget_stages_info" />
+        </receiver>
+        <receiver android:name=".CSWidgetDue" android:exported="true" android:label="@string/cw_name_due">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/cs_widget_due_info" />
+        </receiver>
+
         <!-- A check box or Done on a widget, without opening the app -->
         <receiver android:name=".CSWidgetAction" android:exported="false" />
 

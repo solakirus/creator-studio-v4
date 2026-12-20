@@ -20,7 +20,9 @@
     workout: { screen:'workout',       label:'Workout' },
     /* 2026-11-22: the Add a task shortcut and the Meals widget */
     add:     { form:true,              label:'Add a task' },
-    meals:   { screen:'nutrition-home', label:'Meals' }
+    meals:   { screen:'nutrition-home', label:'Meals' },
+    /* 2026-12-20: the production widgets (timeline, stage board, deadlines) */
+    production: { screen:'production', label:'Production' }
   };
 
   const keyOf = url => {

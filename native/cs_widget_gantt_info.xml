@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Goes in: android/app/src/main/res/xml/cs_widget_gantt_info.xml (scripts/android-setup.js copies it) -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="80dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/cs_widget_prod"
+    android:previewLayout="@layout/cs_widget_prod"
+    android:description="@string/cw_desc_gantt"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

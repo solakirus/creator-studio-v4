@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The production widgets (timeline, stage board, deadlines): one picture each,
+     drawn by CSWidgetProd. Goes in: android/app/src/main/res/layout/cs_widget_prod.xml -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_proot" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/cs_widget_bg">
+    <ImageView android:id="@+id/w_pimg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="Production"/>
+</FrameLayout>
