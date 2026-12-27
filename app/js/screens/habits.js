@@ -221,8 +221,8 @@
   const CHEV_R = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.6 3.6 6.5 5.7l6.3 6.3-6.3 6.3 2.1 2.1L17 12z"/></svg>';
 
   const SUGGEST = [
-    { name:'Workout', per:'week', times:6, color:'#5BBE6A', group:'Body', source:{ type:'kind', kind:'workout' }, why:'6 a week · counts workout tasks and sessions' },
-    { name:'Run', per:'week', times:3, color:'#E2564A', group:'Body', source:{ type:'runs' }, why:'3 a week · reads your run log' },
+    { name:'Workout', per:'week', times:6, color:'#5BBE6A', group:'Body', source:{ type:'kind', kind:'workout' }, why:'6 a week · counts finished workout tasks' },
+    { name:'Run', per:'week', times:3, color:'#E2564A', group:'Body', source:{ type:'own', amount:3, unit:'miles' }, why:'3 a week · its own task' },
     { name:'Film something', per:'day', color:'#FB6900', group:'Content', source:{ type:'kind', kind:'shoot' }, why:'every day · any finished shoot task' },
     { name:'Drink water', per:'day', color:'#4F9DF7', group:'Body', source:{ type:'own', amount:8, unit:'cups' }, why:'8 cups a day · its own task' },
     { name:'Read', per:'day', color:'#A855F7', group:'Mind', source:{ type:'own', amount:20, unit:'min' }, why:'20 min a day · its own task' }
@@ -298,7 +298,7 @@
           </div>`
         : `<div class="hb-empty">
             <p>Each habit watches something you already do and fills a dot when it happens — a finished
-              workout, a logged run, a task you repeat. Start with one:</p>
+              workout, a task you repeat. Start with one:</p>
             <div class="sugg">${SUGGEST.map((s, i) => `<button data-sug="${i}"><i style="background:${s.color}"></i>
               ${esc(s.name)}<small>${esc(s.why)}</small></button>`).join('')}
               <button data-a="new"><i style="background:var(--muted)"></i>Something else<small>start blank</small></button>
@@ -365,7 +365,7 @@
       /* this week, Sunday to Saturday */
       const sun = Habits.fromKey(Habits.weekKey(tk));
       const D = ['Su','Mo','Tu','We','Th','Fr','Sa'];
-      const own = h.source.type === 'own';
+      const own = Habits.isOwn(h.source);
       const week = D.map((dw, i) => {
         const k = Habits.keyOf(Habits.addDays(sun, i));
         const st = Habits.dayStatus(h, k, idx, tk);
@@ -460,8 +460,7 @@
     const SRC = [
       ['own',    'Its own task on Today', 'made for you, a week ahead'],
       ['series', 'A task I already repeat', 'pick one of your repeating tasks'],
-      ['kind',   'Any finished task of a type', 'Workout, Shoot, Edit or Publish'],
-      ['runs',   'My run log', 'any run you log']
+      ['kind',   'Any finished task of a type', 'Workout, Shoot, Edit or Publish']
     ];
 
     function html(){
@@ -474,9 +473,9 @@
 
       <h3 class="pgh">What fills the dot?</h3>
       <div class="hb-opts">${SRC.map(([v, b, sm]) =>
-        `<button type="button" data-src="${v}" aria-pressed="${s.type === v}"><b>${b}</b><small>${sm}</small></button>`).join('')}
+        `<button type="button" data-src="${v}" aria-pressed="${s.type === v || (v === 'own' && s.type === 'runs')}"><b>${b}</b><small>${sm}</small></button>`).join('')}
       </div>
-      ${s.type === 'own' ? `
+      ${Habits.isOwn(s) ? `
         <div class="hb-row2" style="margin-top:8px">
           <input id="hb-amt" type="number" min="0" inputmode="decimal" value="${s.amount || ''}" placeholder="Amount" aria-label="Amount" style="width:90px">
           <input id="hb-unit" type="text" value="${esc(s.unit)}" placeholder="cups, min, pages… (optional)" aria-label="Unit" style="flex:1">
@@ -489,7 +488,7 @@
         </select>` : ''}
       ${s.type === 'kind' ? `
         <select id="hb-kind" class="hb-in" style="margin-top:8px" aria-label="Task type">
-          ${Object.entries(Habits.KINDS).map(([k, n]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${n}${k === 'workout' ? ' — tasks and finished sessions' : ''}</option>`).join('')}
+          ${Object.entries(Habits.KINDS).map(([k, n]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${n}</option>`).join('')}
         </select>` : ''}
 
       <h3 class="pgh">Goal</h3>
@@ -503,7 +502,7 @@
           <span class="val"><b>${d.times}</b><i>a week</i></span>
           <button type="button" class="bump" data-times="1" aria-label="More">+</button>
         </div>` : ''}
-      ${d.per === 'day' || s.type === 'own' ? `
+      ${d.per === 'day' || Habits.isOwn(s) ? `
         <p class="hintline" style="margin:10px 0 6px">${d.per === 'day' ? 'Which days count' : 'Which days its task goes on'}</p>
         <div id="hb-days">${U.dayGrid(d.days)}</div>` : ''}
 
@@ -602,7 +601,7 @@
           }
           if(d.source.type === 'series' && !d.source.series) return U.toast('Make a repeating task first, or pick another option');
           const saved = await Habits.save(d);
-          if(saved.source.type === 'own'){
+          if(Habits.isOwn(saved.source)){
             const made = await Habits.ensureTasks(await Data.currentDay(), 7);
             if(made) U.toast(`Added to Today for the next week`);
           }
@@ -626,7 +625,7 @@
     let habits;
     try { habits = await Habits.all(); } catch(e){ return; }
 
-    if(habits.some(h => h.source.type === 'own') && !topping){
+    if(habits.some(h => Habits.isOwn(h.source)) && !topping){
       topping = true;
       try {
         const today = await Data.currentDay();
@@ -670,7 +669,7 @@
          ticked (or +1) right in the row, so it isn't a full card in the list
          as well (views/today.js leaves those out); the rest are counted from
          other work and open their page. */
-      const own = h.source.type === 'own' ? (tasks || []).find(t => t.habitId === h.id && t.day === day) : null;
+      const own = Habits.isOwn(h.source) ? (tasks || []).find(t => t.habitId === h.id && t.day === day) : null;
       const amt = own && Habits.amountOf(own.prog);
       const dn = st === 'done' || (own && own.view === 'done');
       rows.push({ h, dn });
@@ -699,7 +698,7 @@
       if(old) old.remove();
       const t = live.get(+card.dataset.id);
       if(!t) return;
-      const h = habits.find(x => (x.source.type === 'own' && t.habitId === x.id)
+      const h = habits.find(x => (Habits.isOwn(x.source) && t.habitId === x.id)
         || (x.source.type === 'series' && t.series && t.series === x.source.series)
         || (x.source.type === 'kind' && t.kind === x.source.kind));
       if(!h) return;
@@ -716,7 +715,7 @@
         const sk = Habits.streak(h, idx, tk);
         what = sk.n > 1 ? sk.n + '-day streak' : Habits.goalLabel(h);
         const a = Habits.amountOf(t.prog);
-        if(a && t.view !== 'done' && h.source.type === 'own')
+        if(a && t.view !== 'done' && Habits.isOwn(h.source))
           right = `<button class="bump" data-hb-bump="${t.id}" aria-label="Add 1${h.source.unit ? ' ' + esc(h.source.unit) : ''}">+1</button>`;
       }
       const tag = document.createElement('div');

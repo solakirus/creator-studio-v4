@@ -38,42 +38,6 @@
 
   /* ---- where it can go ---- */
 
-  /* A recipe you found while scrolling. It arrives as a title and a link and
-     nothing else, which is the point — you fill it in when you cook it. The
-     link stays on the meal so you can go back to the video mid-cook, which is
-     when you actually need it. */
-  async function toMeal(share){
-    const rec = {
-      id: uid('m_'),
-      title: (share.title || share.text || 'Saved recipe').slice(0, 90),
-      category: 'Entrees',
-      source: LABEL[sourceOf(share.url)] || sourceOf(share.url) || '',
-      url: share.url || '',
-      tags: ['to try'],
-      ingredients: [],
-      steps: [],
-      note: share.text && share.text !== share.title ? String(share.text).slice(0, 400) : '',
-      createdAt: Date.now()
-    };
-    await Store.put('meals', rec);
-    if(window.Nutrition && Nutrition.invalidate) Nutrition.invalidate('meals');
-
-    /* A thumbnail if the platform allows one — YouTube always, TikTok usually,
-       Instagram never. Saving does not wait on it: the meal is already stored,
-       and a picture arriving a second later is fine. */
-    if(window.Thumb){
-      Thumb.attach(rec, 'meal-photo').then(async got => {
-        if(!got) return;
-        rec.imageUrl = got.imageUrl;
-        await Store.put('meals', rec);
-        if(window.Nutrition && Nutrition.invalidate) Nutrition.invalidate('meals');
-        if(window.Screens && Screens.refreshTop) Screens.refreshTop();
-      }).catch(() => {});
-    }
-
-    return rec;
-  }
-
   async function toSwipe(share){
     const rec = {
       id: global.SwipeKey && share.url ? SwipeKey.idFor(share.url) : uid('sw_'),
@@ -141,7 +105,6 @@
 
       <div class="qi-acts" style="margin:16px 0 0">
         <button data-to="swipe">Swipe file</button>
-        <button data-to="meal">Meals</button>
         <button data-to="note">Notes</button>
         <button class="rm" data-to="drop">Discard</button>
       </div>
@@ -164,14 +127,6 @@
           return;
         }
 
-        if(to.dataset.to === 'meal'){
-          const rec = await toMeal(share);
-          U.toast('Saved to Meals');
-          /* opened straight away, because a title and a link is not yet a recipe
-             and the moment you are most likely to type the rest is now */
-          if(global.Screens && Screens.push) Screens.push('meal', { id:rec.id });
-          return;
-        }
         await toNote(share);
         U.toast('Saved to Notes');
         /* The other destinations open the thing they made, so the screen is
@@ -241,5 +196,5 @@
     check();
   }
 
-  global.Share = { listen, check, ask, toSwipe, toMeal, toNote, fromQuery, fromIntent, sourceOf, firstUrl };
+  global.Share = { listen, check, ask, toSwipe, toNote, fromQuery, fromIntent, sourceOf, firstUrl };
 })(window);

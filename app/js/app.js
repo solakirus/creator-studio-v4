@@ -3,8 +3,6 @@
   const { slug } = U;
 
   const TOOLS = [
-    { name:"Workout",    a:"#C4613A", b:"#6C2B1C", d:"M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" },
-    { name:"Nutrition",  a:"#4B8A57", b:"#234A2A", d:"M12 8c0-3 2-5 5-5 0 3-2 5-5 5zM12 8c-3.5 0-6 2.5-6 6.5S8.5 22 12 22s6-3.5 6-7.5S15.5 8 12 8z" },
     { name:"Program", a:"#B4533A", b:"#5E2418", d:"M4 5h16v15H4zM8 3v4M16 3v4M4 10h16M7 14h3M7 17h7M13 14h4" },
     { name:"Shots", a:"#3C7FA8", b:"#1D4460", d:"M2.5 6h13v12h-13zM15.5 10.5L21.5 7.5v9l-6-3M6 12h5" },
     { name:"Storyboard", a:"#C4613A", b:"#4A2413", d:"M3 4.5h8v6H3zM13 4.5h8v6h-8zM3 13.5h8v6H3zM13 13.5h8v6h-8z" },
@@ -239,8 +237,6 @@
        went in v4 — nothing stores or pins a slug, so they could never fire.
        Renaming a tile means changing its key here too. */
     const TOOL_ROUTES = {
-      workout:'workout',
-      nutrition:'nutrition-home',
       program:'program',
       shots:'shots-console',
       storyboard:'story-home',

@@ -989,11 +989,6 @@
             targets are set.</span>
           <button class="btn-sm accent" data-a="openplan">Edit plan</button>
         </div>` : ''}
-        ${t.routineId
-          ? `<button class="btn-primary" data-start-workout="${t.routineId}"
-              style="width:100%;margin:0 0 14px">Start this workout</button>`
-          : `<button class="btn-ghost" data-link-workout
-              style="width:100%;margin:0 0 14px">Link a workout to this task</button>`}
         ${t.clipId ? (() => {
           const vl = (clipRec && clipRec.plan && clipRec.plan.versions) || [];
           if(!vl.length) return `<button class="btn-ghost" data-plan-clip="${t.clipId}"
@@ -1503,49 +1498,6 @@
         return;
       }
 
-      if(e.target.closest('[data-link-workout]')){
-        const rs = await Routines.all();
-        if(!rs.length) return U.toast('Save a workout first');
-        App.sheet(`
-          <h2>Link a workout</h2>
-          <p style="margin:0 0 14px;color:var(--muted);font-size:14.5px;line-height:1.55">
-            The task will start it, and its lifts become the steps.</p>
-          <div class="group" style="margin:0 0 14px;max-height:44vh;overflow-y:auto">
-            ${rs.map(r => `<button class="row" data-pickrt="${r.id}">
-              <span class="lbl">${r.name}<small>${r.type ? r.type + ' · ' : ''}${
-                r.items.length} lifts · about ${Routines.estimateMinutes(r)} min</small></span>
-            </button>`).join('')}
-          </div>
-          <div class="sheetcta"><button class="btn-ghost" data-cancel>Cancel</button></div>`,
-        sheetEl => {
-          sheetEl.addEventListener('click', async ev => {
-            if(ev.target.closest('[data-cancel]')) return App.closeSheet();
-            const p2 = ev.target.closest('[data-pickrt]');
-            if(!p2) return;
-            const r = rs.find(x => x.id === p2.dataset.pickrt);
-            t.kind = 'workout';
-            t.routineId = r.id;
-            t.mins = t.mins || Routines.estimateMinutes(r);
-            if(!(t.subs || []).length){
-              t.subs = r.items.map(i => ({ t:`${i.name} · ${i.sets}×${i.reps}`, done:false }));
-            }
-            await save();
-            App.closeSheet();
-            U.toast(`${r.name} linked`);
-            render();
-          });
-        });
-        return;
-      }
-
-      const sw = e.target.closest('[data-start-workout]');
-      if(sw){
-        const r = await Routines.get(sw.dataset.startWorkout);
-        if(!r) return U.toast('That workout has been deleted');
-        const preset = await Routines.toSession(r);
-        await Routines.markRun(r.id);
-        return Screens.push('session', { preset, onChange: () => { load().then(render); } });
-      }
       const pc = e.target.closest('[data-plan-clip]');
       if(pc) return Screens.push('clip', { id: pc.dataset.planClip,
         /* open the clip on the tab for the job this task is */

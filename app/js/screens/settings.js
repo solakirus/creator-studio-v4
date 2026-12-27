@@ -88,17 +88,6 @@
         ${row(D.grid,'Import and export','Fill everything in on a spreadsheet','data-go="data-hub"')}
       </div>
 
-      ${sec('Units')}
-      <div class="group">
-        <div class="row">${svg(D.chart)}
-          <span class="lbl">Weight<small>Used everywhere in the workout console</small></span>
-          <span style="display:flex;gap:7px">
-            <button class="opt" data-unit="lb">lb</button>
-            <button class="opt" data-unit="kg">kg</button>
-          </span>
-        </div>
-      </div>
-
       ${sec('Notifications')}
       <div class="group">
         <div class="row">${svg(D.bolt)}
@@ -167,7 +156,7 @@
         <button class="row" data-go="appupdate"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${D.down}"/></svg>
           <span class="lbl">App updates<small id="upLine">checking…</small></span>${chev}</button>
         ${row(D.down,'Import from my other apps','To-dos from Punch, the car app, Homebase — duplicates are skipped','data-go="lifeimport"')}
-        ${row(D.down,'Import from CSV','Meals, clips, tasks or pantry items','data-go="csv"')}
+        ${row(D.down,'Import from CSV','Clips or tasks','data-go="csv"')}
         ${row(D.down,'Restore from backup','A Creator Studio file — a backup, or one from the other device','data-go="restore"')}
         ${row(D.down,'Open a plan pack','A plan file from the Reference Library app — safe to open twice','data-go="planpack"')}
         <!-- First in the group on purpose: the automatic one is the one that
@@ -177,21 +166,15 @@
           <i class="bkdot" id="bkDot"></i>${chev}</button>
         ${row(D.up,'Export for the other device','Without sync: plans, tasks, habits and the frames they use — not the Library','data-go="devicefile"')}
         ${row(D.up,'Export everything','Every record and picture, the Library too — a full backup or a new laptop','data-go="backup"')}
+        ${row(D.up,'Fitness and food data','Moved to Homebase. Save a copy of what is still here','data-go="movedlife"')}
         ${row(D.up,'Export as spreadsheets','CSV files that open in Notion or Sheets','data-go="csvout"')}
-        ${row(D.grid,'Load sample content','Meals, series and clips to try things out','data-go="samples"')}
+        ${row(D.grid,'Load sample content','Series and clips to try things out','data-go="samples"')}
         <button class="row" data-go="wipe"><svg class="ic" style="color:var(--red)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${D.trash}"/></svg>
           <span class="lbl" style="color:var(--red)">Clear local data<small>Everything, permanently</small></span>${chev}</button>
       </div>
 
       <p class="note" style="margin-top:34px;color:var(--dim);font-size:12.5px">Creator Studio · v0.5.0<br>Made in Plant City</p>
     </div>`;
-
-    /* unit buttons reflect the stored choice */
-    (async () => {
-      const u = await Units.get();
-      el.querySelectorAll('[data-unit]').forEach(b =>
-        b.setAttribute('aria-pressed', String(b.dataset.unit === u)));
-    })();
 
     /* pipeline summary */
     (async () => {
@@ -319,15 +302,6 @@
     })();
 
     el.addEventListener('click', e => {
-      const u = e.target.closest('[data-unit]');
-      if(u){
-        Units.set(u.dataset.unit);
-        el.querySelectorAll('[data-unit]').forEach(b =>
-          b.setAttribute('aria-pressed', String(b === u)));
-        U.toast(u.dataset.unit === 'kg' ? 'Showing kilograms' : 'Showing pounds');
-        return;
-      }
-
       const vc = e.target.closest('[data-vcalls]');
       if(vc && window.Voice){
         Voice.setPrefs({ calls: vc.dataset.vcalls });
@@ -398,6 +372,7 @@
       if(go.dataset.go === 'autobackup') return openAutoBackup(() => mount(el));
       if(go.dataset.go === 'backup')    return doBackup();
       if(go.dataset.go === 'csvout')    return doSheets();
+      if(go.dataset.go === 'movedlife') return openMovedLife();
 
 
       /* These rows rendered but nothing listened for them, so they were dead to
@@ -1349,6 +1324,41 @@
     } catch(err){ U.toast('Couldn’t export: ' + (err && err.message || err)); }
   }
 
+  /* ---------- fitness and food ----------
+     Both moved to Homebase (Dec 27, 2026). Their screens are gone from here;
+     what was saved is not: it stays in the app, in backups and in sync, and
+     this saves it as a file. Workouts still ahead on Today can be cleared. */
+  async function openMovedLife(){
+    const G = Transfer.GROUPS.filter(g => g.k === 'fitness' || g.k === 'food');
+    const stores = G.flatMap(g => g.stores).filter(s => s !== 'plans' && s !== 'courses').concat('routines', 'templates');
+    const n = async s => { try { return (await Store.keys(s)).length; } catch(e){ return 0; } };
+    const [w, r, runs, m] = await Promise.all(['sessions', 'routines', 'runs', 'meals'].map(n));
+    const today = await Data.todayDay();
+    const ahead = (await Data.tasks()).filter(t => t.kind === 'workout' && t.view === 'todo' && t.day >= today && !t.habitId);
+    const pl = (k, x) => `${k} ${x}${k === 1 ? '' : 's'}`;
+    let armed = false;
+    App.sheet(`<h2 style="margin:0 0 8px">Fitness and food data</h2>
+      <p style="margin:0 0 16px;color:var(--muted);font-size:15px;line-height:1.55">Workouts and food are in Homebase now. Nothing you saved here was deleted: ${pl(w, 'finished workout')}, ${pl(r, 'routine')}, ${pl(runs, 'run')} and ${pl(m, 'meal')}.</p>
+      <button class="btn-primary" data-save style="width:100%;margin:0 0 10px">Save it as a file</button>
+      ${ahead.length ? `<button class="btn-ghost" data-clear style="width:100%;margin:0 0 10px">Clear ${pl(ahead.length, 'workout')} still ahead on Today</button>` : ''}
+      <div class="sheetcta"><button class="btn-ghost" data-cancel>Close</button></div>`, sh => sh.addEventListener('click', async e => {
+      if(e.target.closest('[data-cancel]')) return App.closeSheet();
+      if(e.target.closest('[data-save]')){
+        try {
+          const data = await Transfer.exportAll({ photos:true, only:[...new Set(stores)] });
+          const d = new Date(), name = `creator-studio-fitness-food-${d.getFullYear()}-${U.pad(d.getMonth()+1)}-${U.pad(d.getDate())}.json`;
+          if(await Transfer.download(name, JSON.stringify(data), 'application/json') !== false) U.toast('Saved ' + name);
+        } catch(err){ U.toast('Couldn’t save it: ' + (err && err.message || err)); }
+        return;
+      }
+      const c = e.target.closest('[data-clear]');
+      if(!c) return;
+      if(!armed){ armed = true; c.textContent = 'Tap again to clear them. This can’t be undone.'; return; }
+      for(const t of ahead) await Store.del('tasks', t.id);
+      Data.invalidate('tasks'); App.closeSheet(); U.toast(pl(ahead.length, 'workout') + ' cleared');
+    }));
+  }
+
   /* ---------- plan pack ----------
      The planning side owns the plan, this app owns progress: opening a newer
      pack rewrites titles, dates, shots and angles and never touches a tick. */
@@ -1466,13 +1476,14 @@
 
   /* ---------- CSV ---------- */
   function openCsvImport(){
-    let kind = 'meals';
+    const KEEP = Object.entries(Transfer.IMPORTERS).filter(([k]) => k !== 'meals' && k !== 'pantry');
+    let kind = KEEP[0][0];
     const render = sheetEl => {
       const imp = Transfer.IMPORTERS[kind];
       sheetEl.innerHTML = `
         <h2>Import from CSV</h2>
         <div class="field"><label>What are you importing</label><div class="opts" data-group="kind">
-          ${Object.entries(Transfer.IMPORTERS).map(([k,v]) =>
+          ${KEEP.map(([k,v]) =>
             `<button type="button" class="opt" data-k="${k}" aria-pressed="${kind===k}">${v.label}</button>`).join('')}
         </div></div>
         <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Header row, these columns in any order:</p>
@@ -1521,7 +1532,7 @@
     App.sheet(`
       <h2>Load sample content</h2>
       <p style="margin:0 0 16px;color:var(--muted);font-size:15px;line-height:1.6">
-        Adds four series, seven clips and five meals so the planner, calendar and grocery list have
+        Adds four series and seven clips so the planner and calendar have
         something to work with. It's added alongside anything you already have, not instead of it.</p>
       <div class="sheetcta">
         <button class="btn-primary" data-go>Add samples</button>
@@ -1532,7 +1543,6 @@
         if(!e.target.closest('[data-go]')) return;
         try {
           await Data.loadSamples();
-          await Nutrition.loadSamples();
           U.toast('Samples added');
         } catch(err){ console.error(err); U.toast("Couldn't add the samples"); }
         App.closeSheet();

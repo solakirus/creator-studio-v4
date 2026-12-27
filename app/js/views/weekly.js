@@ -186,7 +186,6 @@
       <div class="inner">
         <div class="heroTop">
           <p class="caps" style="font-size:12.5px;letter-spacing:.14em">Week in review · week 2</p>
-          <span class="share">${w.workouts} workout${w.workouts === 1 ? "" : "s"}</span>
         </div>
         <h2>${v.word}</h2>
         <p class="lede">${v.line}</p>
@@ -288,10 +287,6 @@
           <span style="font-family:var(--display),sans-serif;font-weight:900">${p.n}</span></div>`).join('')}
         <div class="row"><span class="lbl">Tasks completed</span>
           <span style="font-family:var(--display),sans-serif;font-weight:900">${w.tasksDone} / ${w.tasksTotal}</span></div>
-        <div class="row"><span class="lbl">Workouts</span>
-          <span style="font-family:var(--display),sans-serif;font-weight:900">${w.workouts}</span></div>
-        <div class="row"><span class="lbl">Volume lifted</span>
-          <span style="font-family:var(--display),sans-serif;font-weight:900">${Math.round(w.volumeKg).toLocaleString()} kg</span></div>
         <div class="row"><span class="lbl">Active days, last 70</span>
           <span style="font-family:var(--display),sans-serif;font-weight:900">${active}</span></div>
         <div class="row"><span class="lbl">Things logged, last 70 days</span>

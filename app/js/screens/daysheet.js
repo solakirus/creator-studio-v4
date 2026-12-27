@@ -45,13 +45,6 @@
         .forEach(b => items.push({ kind:'beat', rec:b, at:b.at, done:b.done,
           title:b.title, from:`${v.title} · ${a.title}` }))));
 
-      /* meal prep on this day */
-      const prep = await Nutrition.prep();
-      const dayStart = new Date(date).setHours(0,0,0,0);
-      prep.filter(p => !p.cooked && p.date >= dayStart && p.date < dayStart + 86400000)
-        .forEach(p => items.push({ kind:'prep', rec:p, at:null, done:false,
-          title:'Meal prep session', from:`${(p.mealIds||[]).length} meals · ${p.batches || 1}×` }));
-
       items.sort((a,b) => (a.at || '99:99').localeCompare(b.at || '99:99'));
     }
 

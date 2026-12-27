@@ -80,12 +80,11 @@ const url = 'file:///' + path.resolve(__dirname, '../../index.html').replace(/\\
   const shoot = S.items.find(i => i.id === '502'), gut = S.items.find(i => i.id === '503'), wo = S.items.find(i => i.id === '501');
   ok(shoot.sub === 'Episode 7 · 1/3 shots' && shoot.start === 'cs4://go/shootrun/502' && shoot.startLabel === 'Start shooting', 'a shoot: shots got, Start opens shoot mode', shoot.sub);
   ok(gut.sub === '1/2 steps' && gut.check && gut.link === 'cs4://go/task/503' && !gut.start, 'a plain task: steps, check box, opens the task', gut.sub);
-  ok(wo.sub === '3 exercises · 45 min' && wo.start === 'cs4://go/startworkout/501', 'a workout: its routine and minutes, Start starts it', wo.sub);
+  ok(wo.sub === '3 exercises · 45 min' && !wo.start && wo.link === 'cs4://go/task/501', 'a workout task: its routine and minutes, opens the task (workouts moved to Homebase)', wo.sub);
   ok(S.items.find(i => i.id === '504').done === true, 'a done task comes through as done');
   ok(S.filming.length === 1 && S.filming[0].got === 1 && S.filming[0].total === 3 && S.filming[0].link === 'cs4://go/shootrun/502', 'Filming today: the shoot with 1/3 shots');
-  ok(S.meals.slots.length === 2 && S.meals.slots[0].slot === 'Breakfast' && S.meals.slots[0].title === today.breakfast && S.meals.slots[1].slot === 'Dinner', 'Meals: today\'s breakfast and dinner', S.meals.slots.map(x => x.slot + ': ' + x.title).join(' · '));
-  ok(!S.meals.slots.some(x => x.title === today.lunchYesterday && x.slot === 'Lunch'), 'and not yesterday\'s lunch');
-  ok(S.workout && S.workout.title === 'Push day' && S.workout.at === '06:30' && S.workout.start === 'cs4://go/startworkout/501' && !S.workout.done, 'Workout: Push day at 6:30, Start');
+  ok(S.meals.slots.length === 0, 'no meals (food moved to Homebase)');
+  ok(S.workout && S.workout.title === 'Push day' && S.workout.at === '06:30' && S.workout.start === 'cs4://go/task/501' && !S.workout.done, 'Workout: Push day at 6:30, Start');
 
   console.log('\n— a tick on the home screen —');
   await p.evaluate(() => { window.__wg.queue = [{ type: 'done', key: '503', at: Date.now() }, { type: 'done', key: '504', at: Date.now() }]; window.__wg.listeners.widgetQueue(); });
@@ -103,10 +102,10 @@ const url = 'file:///' + path.resolve(__dirname, '../../index.html').replace(/\\
   const back = async () => { await p.evaluate(() => { while(Screens.depth && Screens.depth()) Screens.pop(); }); await p.waitForTimeout(300); };
   let top = await go('cs4://go/task/503'); ok(top === 'task', 'task/503 opens the task', top); await back();
   top = await go('cs4://go/shootrun/502'); ok(top === 'shoot-run', 'shootrun/502 opens shoot mode', top); await back();
-  top = await go('cs4://go/startworkout/501'); ok(top === 'session', 'startworkout/501 starts the Push day session', top);
+  top = await go('cs4://go/startworkout/501'); ok(top === 'task', 'a widget from before the move: startworkout/501 opens the task', top);
   const run = await p.evaluate(async () => { const r = await Routines.get('r1'); return r && (r.lastRun || r.runs || r.last || null); });
   await back();
-  top = await go('cs4://go/meals'); ok(top === 'nutrition-home', 'meals opens Nutrition', top); await back();
+  top = await go('cs4://go/meals'); ok(!top, 'and meals lands on Today', top); await back();
   await p.evaluate(() => Shortcuts.handle('cs4://go/add')); await p.waitForTimeout(900);
   const form = await p.evaluate(() => !!document.querySelector('.sheet.open, #sheet.open, .sheet.on'));
   ok(form, 'add opens the Add a task form');

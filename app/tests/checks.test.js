@@ -74,7 +74,7 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 const routes = (app.match(/const TOOL_ROUTES\s*=\s*\{([\s\S]*?)\};/) || [])[1] || '';
 const keys = new Set([...routes.matchAll(/['"]?([\w-]+)['"]?\s*:/g)].map(m => m[1]));
 const noRoute = tiles.filter(t => !keys.has(slug(t)));
-ok(tiles.length === 9, `Tools has 9 tiles`, tiles.join(', '));
+ok(tiles.length === 7, `Tools has 7 tiles`, tiles.join(', '));
 ok(!noRoute.length, 'every tile slug is in TOOL_ROUTES', noRoute.join(' '));
 const routeTargets = [...routes.matchAll(/:\s*'([\w-]+)'/g)].map(m => m[1]);
 const deadRoute = routeTargets.filter(r => !registered.has(r));

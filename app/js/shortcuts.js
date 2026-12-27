@@ -14,13 +14,15 @@
        a widget tapping through to "my tasks" should land on the tab bar's own
        Today, not push a copy of it over whatever was open */
     today:   { tab:'today',            label:'Today' },
-    run:     { screen:'run-live',      label:'Start a run' },
+    /* workouts, runs and food moved to Homebase (Dec 27, 2026). An app installed
+       before that still offers these on a long press or a widget, so they land on Today. */
+    run:     { moved:true, label:'Run' },
     capture: { screen:'quick-capture', label:'Quick capture' },
     shoot:   { screen:'vlog-builder',  label:'Today\'s filming' },
-    workout: { screen:'workout',       label:'Workout' },
+    workout: { moved:true, label:'Workout' },
     /* 2026-11-22: the Add a task shortcut and the Meals widget */
     add:     { form:true,              label:'Add a task' },
-    meals:   { screen:'nutrition-home', label:'Meals' },
+    meals:   { moved:true, label:'Meals' },
     /* 2026-12-20: the production widgets (timeline, stage board, deadlines) */
     production: { screen:'production', label:'Production' }
   };
@@ -53,7 +55,7 @@
        shoot mode, and a workout task's routine started straight away */
     task:     { screen:'task', num:true },
     shootrun: { screen:'shoot-run', num:true },
-    startworkout: { run:'workout' }
+    startworkout: { screen:'task', num:true }
   };
 
   /* Opening the app from a shortcut should land you on the thing, not on Today
@@ -79,6 +81,11 @@
     const r = ROUTES[key];
     if(!r) return false;
     try {
+      if(r.moved){
+        if(global.App && App.go) App.go('today');
+        U.toast('Workouts and food are in Homebase now');
+        return true;
+      }
       if(r.tab){
         if(global.App && App.go){ App.go(r.tab); return true; }
         return false;
@@ -111,27 +118,6 @@
     return false;
   }
 
-  /* A workout task from a widget: start its routine, the way the task page's
-     Start button does; without a routine, open the task. */
-  async function startWorkout(raw){
-    try {
-      const all = await Data.tasks();
-      const t = all.find(x => String(x.id) === String(raw));
-      if(t && t.routineId && global.Routines){
-        const r = await Routines.get(t.routineId);
-        if(r){
-          const preset = await Routines.toSession(r);
-          await Routines.markRun(r.id);
-          Screens.push('session', { preset });
-          return true;
-        }
-      }
-      if(t){ Screens.push('task', { id:t.id }); return true; }
-      Screens.push('workout', {});
-      return true;
-    } catch(e){ console.warn('Could not start that workout', e); return false; }
-  }
-
   function handle(url){
     const key = keyOf(url);
     if(!key) return false;
@@ -143,7 +129,6 @@
       try {
         if(!(global.Screens && Screens.push)) return false;
         const raw = decodeURIComponent(id);
-        if(t.run === 'workout') return startWorkout(raw);
         /* task ids are numbers; a link carries them as text */
         const val = t.num && /^\d+$/.test(raw) ? +raw : raw;
         Screens.push(t.screen, { [t.param || 'id']: val });

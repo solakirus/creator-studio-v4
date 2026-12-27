@@ -72,9 +72,6 @@
     /* from the task library: "8 cups" → 8 and "cups" */
     const seedAmt = (String(seed.target || '').match(/[\d.]+/) || [''])[0];
     const seedUnit = String(seed.target || '').replace(/[\d.\s]/g, '');
-    /* a workout routine makes it a workout task (was only on Today's own form) */
-    let routines = [];
-    try { if(global.Routines && Routines.all) routines = await Routines.all(); } catch(e){ routines = []; }
     /* templates whose shots can go straight onto a task ("Morning routine") */
     let tpls = [];
     try { if(global.ShotTemplates) tpls = (await ShotTemplates.all()).filter(t => (t.shots || []).length); } catch(e){ tpls = []; }
@@ -142,14 +139,6 @@
             k ? KINDS[k] + ' — coloured on the week board' : 'Plain — ordinary life'}</option>`).join('')}
       </select>
       <p class="hintline" style="margin:8px 0 0">A Shoot task starts with the nine-shot sequence to film from; the rest stay plain.</p>
-      ${routines.length ? `
-      <h3 class="pgh">A workout?</h3>
-      <select id="tf-workout" class="pgbar">
-        <option value="">Not a workout</option>
-        ${routines.map(r => `<option value="${esc(r.id)}">${esc(r.name)}${r.type ? ` · ${esc(r.type)}` : ''}</option>`).join('')}
-      </select>
-      <p class="hintline">Picking one starts the workout, blocks the time and lists every lift as a step.</p>` : ''}
-
       <h3 class="pgh">Count something? <small style="font-weight:400;color:var(--muted)">optional</small></h3>
       <div class="pgstep">
         <button type="button" class="bump" data-tfstep="-1">&minus;</button>
@@ -182,19 +171,6 @@
         if(!tp) return;
         if(!title.value.trim()) title.value = tp.name;
         $('#tf-kind').value = 'shoot';
-      });
-
-      /* choosing a workout fills in the name and the time, if still blank */
-      const wsel = $('#tf-workout');
-      if(wsel) wsel.addEventListener('change', () => {
-        const r = routines.find(x => x.id === wsel.value);
-        if(!r) return;
-        if(!title.value.trim()) title.value = r.name;
-        $('#tf-kind').value = 'workout';
-        const mins = $('#tf-mins');
-        const guess = Routines.estimateMinutes ? Routines.estimateMinutes(r) : 0;
-        const opts = [...mins.options].map(o => +o.value).filter(Boolean);
-        if(guess && opts.length) mins.value = String(opts.reduce((a, b) => Math.abs(b - guess) < Math.abs(a - guess) ? b : a, opts[0]));
       });
 
       let repeat = [];
@@ -263,13 +239,6 @@
           view: 'todo'
         };
         if(kind) base.kind = kind;
-        /* a linked workout brings its lifts along as steps and knows how to start */
-        const routine = wsel && wsel.value ? routines.find(x => x.id === wsel.value) : null;
-        if(routine){
-          base.kind = 'workout';
-          base.routineId = routine.id;
-          if(!steps.length) base.subs = (routine.items || []).map(i => ({ t:`${i.name} · ${i.sets}×${i.reps}`, done:false }));
-        }
         /* a template's shots (and their frames) are the task's shot page;
            shots past what one page holds stay as plain steps after them */
         const tp = tsel && tsel.value ? tpls.find(x => x.id === tsel.value) : null;

@@ -9,7 +9,9 @@
                For Workout, a finished workout session counts too, on the day
                you actually did it, so doing Thursday's Push on Wednesday still
                fills Wednesday.
-     runs    — your run log
+     runs    — a habit made when runs were logged here. Those runs still count;
+               new days are ticked on its own task, like own (runs moved to
+               Homebase, Dec 27 2026)
 
    A goal is either "on these days" (each of those days is a dot you can miss)
    or "N times a week" (only the count in each Sunday→Saturday week matters,
@@ -47,6 +49,7 @@
   }
 
   /* ------------------------------------------------ the record */
+  const isOwn = s => !!s && (s.type === 'own' || s.type === 'runs');
   function normalise(h){
     const src = h.source || {};
     const type = ['own', 'series', 'kind', 'runs'].includes(src.type) ? src.type : 'own';
@@ -65,8 +68,8 @@
         type,
         series: type === 'series' ? (src.series || null) : null,
         kind: type === 'kind' ? (KINDS[src.kind] ? src.kind : 'workout') : null,
-        amount: type === 'own' && +src.amount > 0 ? +src.amount : null,
-        unit: type === 'own' ? String(src.unit || '').trim() : ''
+        amount: (type === 'own' || type === 'runs') && +src.amount > 0 ? +src.amount : null,
+        unit: (type === 'own' || type === 'runs') ? String(src.unit || '').trim() : ''
       },
       at: h.at || '',
       /* v4: made from a swipe (a routine to follow) — its daily task links it */
@@ -97,7 +100,7 @@
   async function save(h){
     const rec = normalise(h);
     await Store.put('settings', rec, PREFIX + rec.id);
-    if(rec.source.type === 'own') await tidyOwnTasks(rec);
+    if(isOwn(rec.source)) await tidyOwnTasks(rec);
     if(global.Data) Data.invalidate('habits');
     return rec;
   }
@@ -106,7 +109,7 @@
   async function remove(id){
     const h = await get(id);
     await Store.del('settings', PREFIX + id);
-    if(h && h.source && h.source.type === 'own') await tidyOwnTasks(h, true);
+    if(h && isOwn(h.source)) await tidyOwnTasks(h, true);
     if(global.Data) Data.invalidate();
     return true;
   }
@@ -135,7 +138,7 @@
     };
   }
   async function ensureTasks(fromDay, count){
-    const habits = (await all()).filter(h => h.source && h.source.type === 'own');
+    const habits = (await all()).filter(h => isOwn(h.source));
     if(!habits.length) return 0;
     const tasks = await Data.tasks();
     const p = await Data.program();
@@ -213,7 +216,7 @@
      before — before an own-task habit existed, so there was nothing to tick */
   function linked(h, list){
     const s = h.source;
-    if(s.type === 'own') return list.filter(t => t.habitId === h.id);
+    if(isOwn(s)) return list.filter(t => t.habitId === h.id);
     if(s.type === 'series') return list.filter(t => t.series && t.series === s.series);
     if(s.type === 'kind') return list.filter(t => t.kind === s.kind);
     return [];
@@ -234,7 +237,7 @@
     const list = linked(h, idx.byDate[k] || []);
     let done = list.some(t => t.view === 'done');
     if(h.source.type === 'kind' && h.source.kind === 'workout' && idx.sessions[k]) done = true;
-    if(h.source.type === 'runs') done = !!idx.runs[k];
+    if(h.source.type === 'runs' && idx.runs[k]) done = true;
     if(done) return 'done';
 
     const part = list.some(t => { const a = amountOf(t.prog); return a && a.a > 0 && a.a < a.b; });
@@ -364,8 +367,8 @@
     if(s.type === 'own') return 'its own task on Today';
     if(s.type === 'series') return 'your repeating task' + (seriesName ? ' "' + seriesName + '"' : '');
     if(s.type === 'kind') return 'any finished ' + (KINDS[s.kind] || 'task').toLowerCase() +
-      (s.kind === 'workout' ? ' task or workout session' : ' task');
-    return 'your run log';
+      (s.kind === 'workout' ? ' task' : ' task');
+    return 'its own task on Today';
   }
   function goalLabel(h){
     if(h.per === 'week') return h.times + (h.times === 1 ? ' time' : ' times') + ' a week';
@@ -375,7 +378,7 @@
     return (amt ? amt + 'on ' : '') + h.days.map(d => D[d]).join(' ');
   }
 
-  global.Habits = {
+  global.Habits = { isOwn,
     PREFIX, COLORS, KINDS, GROUPS,
     all, get, save, remove, normalise,
     ensureTasks, ownTaskId, ownTaskFor,

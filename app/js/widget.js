@@ -6,8 +6,7 @@
    and when the app comes back to the front.
 
    2026-11-22: seven widgets. The snapshot carries today in time order (tasks,
-   vlog beats to film, meal prep), what is being filmed, the meals planned and
-   today's workout. A check box or Done tapped on a widget waits on the native
+   vlog beats to film), what is being filmed and today's workout task. A check box or Done tapped on a widget waits on the native
    side; takeQueue() hands it over and it is saved here the normal way, so it
    syncs like any other change.
 
@@ -86,7 +85,6 @@
         const it = { id: String(t.id), title: t.title || 'Untitled', at: t.at || '', sub,
           done: t.view === 'done', check: true, link: link('task', t.id) };
         if(sh){ it.start = link('shootrun', t.id); it.startLabel = 'Start shooting'; }
-        else if(isWorkout && t.routineId){ it.start = link('startworkout', t.id); it.startLabel = 'Start workout'; }
         items.push(it);
       }
 
@@ -104,20 +102,6 @@
           }));
         });
       } catch(e){ console.warn('Widget: vlog beats unavailable', e); }
-
-      try {
-        const end = dayDate + 86400000;
-        const prep = (await Nutrition.prep()).filter(p => !p.cooked && p.date >= dayDate && p.date < end);
-        prep.forEach(p => {
-          const n = (p.mealIds || []).length;
-          items.push({ id: null, title: 'Meal prep session', at: p.at || '', done: false, check: false,
-            sub: `Cook day · ${n} meal${n === 1 ? '' : 's'}`, link: link('meals') });
-        });
-        if(prep.length){
-          const n = prep.reduce((a, p) => a + (p.mealIds || []).length, 0);
-          S.meals.prep = `Meal prep today · ${n} meal${n === 1 ? '' : 's'}`;
-        }
-      } catch(e){}
 
       items.sort(byTime);
       S.items = items;
@@ -150,27 +134,13 @@
       const shoots = tasks.filter(t => t.kind === 'shoot' && t.view !== 'done');
       if(shoots.length) out.shoot = shoots.length === 1 ? shoots[0].title : `${shoots.length} sequences to film`;
 
-      /* ---- meals planned for today (the plan's weeks start on Sunday) ---- */
-      try {
-        const when = new Date(dayDate);
-        const wk = Nutrition.isoWeek(when);
-        const [week, meals] = await Promise.all([Nutrition.week(wk), Nutrition.meals()]);
-        const byId = Object.fromEntries(meals.map(m => [m.id, m]));
-        const dow = Nutrition.DAYS[when.getDay()];
-        const label = { breakfast:'Breakfast', lunch:'Lunch', dinner:'Dinner', snacks:'Snacks' };
-        Nutrition.SLOTS.forEach(sl => {
-          const m = byId[(week.slots || {})[`${dow}-${sl}`]];
-          if(m) S.meals.slots.push({ slot: label[sl] || sl, title: m.title });
-        });
-      } catch(e){ console.warn('Widget: meals unavailable', e); }
-
       /* ---- today's workout: the first one still to do, else the last done ---- */
       const ws = tasks.filter(t => t.kind === 'workout').sort(byTime);
       const w = ws.find(t => t.view !== 'done') || ws[ws.length - 1];
       if(w){
         S.workout = { id: String(w.id), title: w.title || 'Workout', at: w.at || '', sub: await workoutSub(w),
           done: w.view === 'done', link: link('task', w.id),
-          start: w.routineId ? link('startworkout', w.id) : link('task', w.id) };
+          start: link('task', w.id) };
       }
     } catch(e){ console.warn('Widget snapshot failed', e); }
     return out;

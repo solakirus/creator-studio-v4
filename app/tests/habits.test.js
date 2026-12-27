@@ -138,7 +138,7 @@ function makeWorld(startKey){
   console.log('\n— labels —');
   t('weekly goal reads plainly', H.goalLabel(gym) === '6 times a week');
   t('amount goal reads plainly', H.goalLabel(H.normalise({ source:{ type:'own', amount:8, unit:'cups' } })) === '8 cups a day');
-  t('workout source says sessions count', /session/.test(H.sourceLabel(gym)));
+  t('workout source says any finished workout task', /workout task/.test(H.sourceLabel(gym)));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -144,7 +144,7 @@
                /* the vlog challenge */
                ['habitDays','Challenge habit days','habitDay'], ['weeklyWins','Weekly wins','weeklyWin'],
                ['monthlyWins','Monthly wins','monthlyWin']]
-              .filter(([c]) => lv.counts[c] !== undefined)
+              .filter(([c]) => lv.counts[c] !== undefined && (lv.counts[c] || (c !== 'sessions' && c !== 'runs')))
               .map(([c, label, k]) => `<div class="lv-row">
                 <span class="n">${lv.counts[c]}</span>
                 <span class="l">${label} <span style="color:var(--dim)">× ${Levels.WEIGHTS[k]}</span></span>

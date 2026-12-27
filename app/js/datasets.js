@@ -678,5 +678,10 @@
     return [d.cols, d.example, ...rows].map(r => r.map(esc).join(',')).join('\n');
   }
 
+  /* moved to Homebase (Dec 27, 2026): not offered any more; Settings → Fitness
+     and food data saves what is already here */
+  const MOVED = new Set(['meals', 'pantry', 'routines', 'exercises', 'runs']);
+  for(let i = DATASETS.length - 1; i >= 0; i--) if(MOVED.has(DATASETS[i].id)) DATASETS.splice(i, 1);
+
   global.Datasets = { DATASETS, byId, toCSV, parseIngredient };
 })(window);

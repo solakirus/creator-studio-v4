@@ -85,13 +85,6 @@
       dayDate = await Data.dayToDate(day);
       const dayEnd = dayDate + 86400000;
 
-      const prep = await Nutrition.prep();
-      prep.filter(p => !p.cooked && p.date >= dayDate && p.date < dayEnd).forEach(p => {
-        list.push({ kind:'prep', id:p.id, title:'Meal prep session',
-          cad:'Cook day', pri:'high',
-          prog:`${(p.mealIds||[]).length} meal${(p.mealIds||[]).length===1?'':'s'} · ${p.batches||1}×` });
-      });
-
       /* this week's milestones — what the episode is about */
       try {
         const wk = await Data.weekNumber(dayDate);
@@ -115,19 +108,6 @@
         }));
       });
 
-      const wk = Nutrition.isoWeek(dayDate);
-      const [week, meals] = await Promise.all([Nutrition.week(wk), Nutrition.meals()]);
-      const byId = Object.fromEntries(meals.map(m => [m.id, m]));
-      /* the plan's weeks start on Sunday, and DAYS starts there too */
-      const dow = Nutrition.DAYS[new Date(dayDate).getDay()];
-      const planned = Nutrition.SLOTS
-        .map(sl => ({ sl, meal: byId[week.slots[`${dow}-${sl}`]] }))
-        .filter(x => x.meal);
-      if(planned.length){
-        list.push({ kind:'meals', id:'meals-' + dow, title:'Meals planned',
-          cad:'Nutrition', pri:'low',
-          prog: planned.map(x => x.meal.title).join(' · ') });
-      }
     } catch(e){ console.warn('Derived agenda unavailable', e); }
     if(run === derivedRun) derived = list;
   }
@@ -970,8 +950,6 @@
       const der = e.target.closest('[data-derived]');
       if(der){
         const kind = der.dataset.derived;
-        if(kind === 'prep') Screens.push('cook', { id:der.dataset.did.replace(/^/, ''), onChange:async () => { await loadDerived(); renderList(); } });
-        if(kind === 'meals') Screens.push('planner', { onChange:() => render() });
         if(kind === 'milestone'){ Screens.push('challenges', { onChange:() => render() }); return; }
         if(kind === 'beat') Screens.push('vlog-beat', { vlogId:der.dataset.vlog, beatId:der.dataset.did,
           onChange:async () => { await loadDerived(); renderList(); } });

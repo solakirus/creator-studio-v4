@@ -263,7 +263,8 @@
 
   async function all(){
     const [have, list] = await Promise.all([byId(), defs()]);
-    return list.map(d => ({ ...d, got:have[d.id] || null }));
+    /* workout and run awards: the ones you earned stay; the rest can't be earned here now */
+    return list.map(d => ({ ...d, got:have[d.id] || null })).filter(d => d.got || !/^(first-workout|first-run|workout|run-|km-)/.test(d.id));
   }
 
   async function saveDef(rec){

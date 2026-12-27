@@ -14,7 +14,7 @@
     const r = { metric:'perfectBest', value:10, points:10, reps:4, lift:'', mins:60,
                 match:'', window:0, ...(rule || {}) };
     const WINDOWS = [[0,'All time'],[1,'Today'],[7,'A week'],[30,'A month'],[90,'90 days']];
-    const groups = [...new Set(Metrics.METRICS.map(m => m.group))];
+    const groups = [...new Set(Metrics.METRICS.map(m => m.group))].filter(g => g !== 'Body' && g !== 'Runs');
 
     function body(){
       const m = Metrics.byKey[r.metric] || {};
