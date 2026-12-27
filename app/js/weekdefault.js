@@ -20,18 +20,20 @@
   async function get(){
     try { const v = await Store.get('settings', KEY); return Array.isArray(v) && v.length ? v : null; } catch(e){ return null; }
   }
+  /* the day's story and the part each sequence plays in it (daystory.js) */
+  const tags = b => Object.fromEntries(['fn', 'part', 'hint'].filter(k => b[k]).map(k => [k, b[k]]));
   function layoutOf(vlog){
-    return (vlog.acts || []).map(a => ({ title:String(a.title || ''),
-      beats:(a.beats || []).map(b => ({ title:String(b.title || 'Sequence'), setup:b.setup || 'talking', purpose:String(b.purpose || '') })) }));
+    return (vlog.acts || []).map(a => ({ title:String(a.title || ''), ...(a.story ? { story:a.story } : {}),
+      beats:(a.beats || []).map(b => ({ title:String(b.title || 'Sequence'), setup:b.setup || 'talking', purpose:String(b.purpose || ''), ...tags(b) })) }));
   }
   async function saveFrom(vlog){ const l = layoutOf(vlog); await Store.put('settings', l, KEY); return l; }
   async function clear(){ try { await Store.del('settings', KEY); } catch(e){} }
   const rid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function acts(layout, uid){
     const id = uid || rid;
-    return (layout || standard()).map((a, i) => ({ id:id('a'), title:a.title, day:null, open:i === 0,
+    return (layout || standard()).map((a, i) => ({ id:id('a'), title:a.title, day:null, open:i === 0, ...(a.story ? { story:a.story } : {}),
       beats:(a.beats || []).map(b => ({ id:id('b'), title:b.title, purpose:b.purpose || '', setup:b.setup || 'talking',
-        script:'', sourceId:null, shots:[], day:null, at:null, done:false, clipId:null })) }));
+        script:'', sourceId:null, shots:[], day:null, at:null, done:false, clipId:null, ...tags(b) })) }));
   }
   /* "Sun 3 · Mon 2 · …" */
   const summary = l => (l || standard()).map(a => `${String(a.title).slice(0, 3)} ${(a.beats || []).length}`).join(' · ');

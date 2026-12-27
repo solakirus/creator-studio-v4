@@ -62,11 +62,12 @@
   /* every delete the app makes */
   const del0 = Store.del;
   let quiet = 0;   /* Restore and Forget delete without keeping */
+  let hush = 0;    /* hushed(): kept as usual, but whoever asked shows its own Undo */
   Store.del = async function(store, key){
     if(!quiet && KINDS[store] && store !== STORE){
       try {
         const v = await Store.get(store, key);
-        if(worth(store, v)){ const r = await keep(store, key, v); offerUndo(r); }
+        if(worth(store, v)){ const r = await keep(store, key, v); if(!hush) offerUndo(r); }
       } catch(e){ console.warn('trash: could not keep a copy', e); }
     }
     return del0(store, key);
@@ -241,5 +242,6 @@
 
   if(typeof document !== 'undefined' && !global.CS_NO_AUTORUN) setTimeout(() => { sweep().catch(() => {}); }, 15000);
 
-  global.Trash = { list, count, restore, forget, sweep, open, fromElsewhere, KINDS, KEEP_DAYS, _keep: keep };
+  const hushed = async f => { hush++; try { return await f(); } finally { hush--; } };
+  global.Trash = { hushed, list, count, restore, forget, sweep, open, fromElsewhere, KINDS, KEEP_DAYS, _keep: keep };
 })(window);

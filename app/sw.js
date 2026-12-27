@@ -17,7 +17,7 @@
    The database is untouched by any of this. IndexedDB is not part of the cache
    and a service worker update never clears it. */
 
-const BUILD = '8053945fa590';
+const BUILD = '0f4b1a298721';
 const CACHE = 'cs4-' + BUILD;
 const FILES = [
   "./index.html",
@@ -57,6 +57,7 @@ const FILES = [
   "./js/coverage.js",
   "./js/data.js",
   "./js/datasets.js",
+  "./js/daystory.js",
   "./js/dragsort.js",
   "./js/editline.js",
   "./js/editsteps.js",
@@ -146,6 +147,7 @@ const FILES = [
   "./js/screens/shots-console.js",
   "./js/screens/shots-hub.js",
   "./js/screens/starred.js",
+  "./js/screens/story-new.js",
   "./js/screens/story-page.js",
   "./js/screens/streak.js",
   "./js/screens/swipe-sort.js",

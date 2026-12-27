@@ -358,6 +358,7 @@
 
         <p class="hintline" style="margin:16px 0 0">
           ${PRESETS[preset].acts.length} day blocks to start — add sequences inside each one.</p>
+        ${preset === 'weekly' ? '<button class="btn-ghost" data-a="daystories" style="width:100%;margin:12px 0 0">Pick a story for each day instead</button>' : ''}
 
         <div class="sheetcta" style="margin-top:18px">
           <button class="btn-primary" data-a="create">Create the vlog</button>
@@ -424,6 +425,7 @@
       const a = e.target.closest('[data-a]');
       if(!a) return;
 
+      if(a.dataset.a === 'daystories'){ Screens.pop(); return setTimeout(() => Screens.push('story-new', { onChange:params.onDone }), 280); }
       if(a.dataset.a === 'week'){
         const cur = await Data.currentWeek();
         App.sheet(`<h2>Which week</h2>

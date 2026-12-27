@@ -12,7 +12,7 @@
   const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
 
   async function mount(el, params){
-    let v = null, act = null, startDate = null, today = 1;
+    let v = null, act = null, story = null, startDate = null, today = 1;
 
     const dayLabel = n => {
       if(!startDate) return `Day ${n}`;
@@ -24,6 +24,7 @@
     async function load(){
       v = await Store.get('vlogs', params.vlogId);
       act = v ? (v.acts || []).find(a => a.id === params.actId) : null;
+      story = act ? await DayStory.get(act.story) : null;
       try { startDate = (await Data.program()).start; } catch(e){ startDate = null; }
       try { today = await Data.currentDay(); } catch(e){ today = 1; }
     }
@@ -123,6 +124,7 @@
             </span>
             ${ICON.chevR}
           </button>
+          ${DayStory.isDay(act) ? DayStory.bar(act, story) : ''}
 
           ${seqs.length && window.ShotList && ShotList.motionBtn && seqs.some(b => (b.shots || []).some(x => x && x.item)) ? `<div class="sb-head" style="margin:0 0 4px;justify-content:flex-end">${ShotList.motionBtn()}</div>` : ''}
           ${window.ShotBoard && ShotBoard.view() === 'board' && seqs.length ? `
@@ -218,87 +220,18 @@
     /* A template is a named sequence with its shots already in it — the same
        block comes back every week, and typing it out each time is the tax that
        makes weekly planning expensive. */
-    async function addSheet(){
-      const templates = await SeqLib.all();
-      /* v4: the Library's shot templates too — their shots come with frames */
-      let shotTpls = [];
-      try { shotTpls = (await ShotTemplates.all()).filter(t => (t.shots || []).length); } catch(e){ shotTpls = []; }
-
-      App.sheet(`
-        <h2 style="margin:0 0 3px">Add to ${esc(act.title)}</h2>
-        <p class="hintline" style="margin:0 0 14px">Start from a template, or an empty one
-          you name yourself.</p>
-
-        <div class="group compact" style="margin:0 0 12px;max-height:46vh;overflow-y:auto">
-          ${templates.map(t => `
-            <button class="row" data-tpl="${t.id}">
-              <span class="lbl">${esc(t.name)}
-                <small>${(t.shots || []).length} shot${(t.shots || []).length === 1 ? '' : 's'}${
-                  (window.Quarters && Quarters.setupOf) ? ' · ' + Quarters.setupOf(t.setup || 'talking').label : ''}</small></span>
-              ${ICON.chevR}
-            </button>`).join('')}
-        </div>
-
-        ${shotTpls.length ? `<h3 class="pgh" style="margin:4px 0 6px">Shot templates — with frames</h3>
-        <div class="group compact" style="margin:0 0 12px;max-height:30vh;overflow-y:auto">
-          ${shotTpls.map(t => `
-            <button class="row" data-stpl="${t.id}">
-              <span class="lbl">${esc(t.name)}
-                <small>${t.shots.length} shot${t.shots.length === 1 ? '' : 's'} · ${t.shots.filter(x => x.item).length} with frames</small></span>
-              ${ICON.chevR}
-            </button>`).join('')}
-        </div>` : ''}
-
-        <button class="btn-ghost" data-manage style="width:100%;margin:0 0 10px">
-          Edit these templates</button>
-
-        <div class="sheetcta">
-          <button class="btn-ghost" data-blank>Empty sequence</button>
-          <button class="btn-ghost" data-cancel>Cancel</button>
-        </div>`, sheet => {
-        sheet.addEventListener('click', async ev => {
-          if(ev.target.closest('[data-cancel]')) return App.closeSheet();
-
-          if(ev.target.closest('[data-manage]')){
-            App.closeSheet();
-            return Screens.push('seq-templates', { onChange:() => {} });
-          }
-
-          if(ev.target.closest('[data-blank]')){
-            const b = { id:uid('b'), title:`Sequence ${(act.beats || []).length + 1}`,
-                        purpose:'', setup:'talking', script:'', sourceId:null, shots:[],
-                        day:act.day ?? null, at:null, done:false, clipId:null };
-            act.beats.push(b);
-            await save();
-            App.closeSheet();
-            return Screens.push('vlog-beat', { vlogId:v.id, beatId:b.id,
-              onChange:async () => { await load(); render(); } });
-          }
-
-          const st = ev.target.closest('[data-stpl]');
-          if(st){
-            const t = shotTpls.find(x => x.id === st.dataset.stpl);
-            if(!t) return;
-            act.beats.push({ id:uid('b'), title:t.name, purpose:t.description || '', setup:'talking', script:'', sourceId:null,
-              shots:t.shots.map(ShotList.fromTplShot), day:act.day ?? null, at:null, done:false, clipId:null });
-            await save();
-            App.closeSheet();
-            await load(); render();
-            return U.toast(`${t.name} · ${t.shots.length} shots`);
-          }
-
-          const pick = ev.target.closest('[data-tpl]');
-          if(!pick) return;
-          const t = await SeqLib.get(pick.dataset.tpl);
-          if(!t) return;
-          /* the day's date, so it is scheduled the moment it lands */
-          act.beats.push(SeqLib.toSequence(t, act.day));
+    function addSheet(){
+      return DayStory.templates({ title:act.title, day:act.day,
+        onAdd: async b => { act.beats = act.beats || []; act.beats.push(b); await save(); await load(); render(); },
+        onBlank: async () => {
+          const b = { id:uid('b'), title:`Sequence ${(act.beats || []).length + 1}`,
+                      purpose:'', setup:'talking', script:'', sourceId:null, shots:[],
+                      day:act.day ?? null, at:null, done:false, clipId:null };
+          act.beats = act.beats || []; act.beats.push(b);
           await save();
-          App.closeSheet();
-          await load(); render();
-          U.toast(`${t.name} · ${(t.shots || []).length} shots`);
-        });
-      });
+          return Screens.push('vlog-beat', { vlogId:v.id, beatId:b.id,
+            onChange:async () => { await load(); render(); } });
+        } });
     }
 
     /* hold a sequence to pick several and remove them from this day */
@@ -327,6 +260,14 @@
     el.addEventListener('click', async e => {
       /* the Steps + Shot page block handles its own taps (screens/task.js) */
       if(e.target.closest && e.target.closest('.tk-host')) return;
+      if(e.target.closest('[data-daystory]')){
+        await load();
+        return DayStory.pick({ title:`${act.title}’s story`, current:act.story, act, onPick:async id => {
+          const undo = await DayStory.apply(v.id, act.id, id); if(!undo) return;
+          const again = async () => { opened = null; await load(); render(); if(params.onChange) params.onChange(); };
+          await again(); U.toastUndo(`${act.title}: ${story ? story.name : ''}`, async () => { await undo(); await again(); });
+        } });
+      }
       if(e.target.closest('[data-storyboard]')) return Screens.push('story-page', { vlogId:v.id, actId:act.id, onChange: async () => { await load(); render(); } });
       const tm = e.target.closest('[data-seqtime]');
       if(tm){

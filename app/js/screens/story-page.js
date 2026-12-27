@@ -17,7 +17,9 @@
      Screens.push('story-page', { vlogId, actId? } | { clipId })
      Screens.push('story-day',  { day? })     that day's scenes in the order
                                               you film them → shoot mode
-     Screens.push('story-home')               pick a video
+     Screens.push('story-home')               pick a video, or start one
+
+   A vlog's day has a story (daystory.js): the bar under its name picks it.
 
    Data: a sequence keeps title, purpose (the description), day, at, place and
    shots; a shot keeps cover:true when it is its scene's picture; the shots
@@ -90,7 +92,7 @@
     const queue = f => (chain = chain.then(f).catch(e => { console.error('storyboard save', e); U.toast('That change didn’t save — ' + (e.message || e)); }));
     V.idle = () => chain;
     V.scenes = () => V.groups.flatMap(g => g.scenes);
-    const scene = o => ({ key:'', name:'', desc:'', day:null, at:null, place:'', taskId:null, shots:[], ...o });
+    const scene = o => ({ key:'', name:'', desc:'', day:null, at:null, place:'', taskId:null, part:'', hint:'', shots:[], ...o });
     const pull = async (sc, id) => { const t = id ? await Store.get('tasks', id).catch(() => null) : null; if(t) ShotList.takeTicks(sc.shots, t, true); return t; };
 
     if(V.kind === 'vlog'){
@@ -99,12 +101,13 @@
         const v = await Store.get('vlogs', V.id);
         if(!v) return false;
         V.title = v.title || 'Vlog'; V.kicker = v.week ? `Vlog, week ${v.week}` : 'Vlog';
-        V.groups = [];
+        V.groups = []; V.missing = P.actId || (v.format && v.format !== 'weekly') ? [] : DayStory.missing(v);
+        const kinds = await DayStory.all();
         for(const a of v.acts || []){
           if(P.actId && a.id !== P.actId) continue;
-          const g = { id:a.id, title:a.title || '', day:a.day ?? null, scenes:[] };
+          const g = { id:a.id, title:a.title || '', day:a.day ?? null, act:a, isDay:DayStory.isDay(a), story:kinds.find(s => s.id === a.story) || null, scenes:[] };
           for(const b of a.beats || []){
-            const sc = scene({ key:b.id, name:b.title || '', desc:b.purpose || '', day:b.day ?? null, at:b.at || null, place:b.place || '', taskId:b.taskId || null, shots:readShots(b.shots) });
+            const sc = scene({ key:b.id, name:b.title || '', desc:b.purpose || '', day:b.day ?? null, at:b.at || null, place:b.place || '', taskId:b.taskId || null, part:b.part || '', hint:b.hint || '', shots:readShots(b.shots) });
             await pull(sc, b.taskId);
             g.scenes.push(sc);
           }
@@ -125,13 +128,13 @@
         if(b.taskId) await ShotList.refreshTask(b.taskId, b.shots, { title:b.title, day:b.day, at:b.at });
         if(global.Data && Data.invalidate) Data.invalidate();
       });
-      V.addScene = async gid => {
+      V.addScene = async (gid, ready) => {
         const v = await Store.get('vlogs', V.id);
         v.acts = v.acts || [];
         let a = v.acts.find(x => x.id === gid) || v.acts[0];
         if(!a){ a = { id:rid('a'), title:'Scenes', day:null, beats:[] }; v.acts.push(a); }
         a.beats = a.beats || [];
-        const b = { id:rid('b'), title:'New scene', purpose:'', setup:'talking', script:'', sourceId:null, shots:[], day:a.day ?? null, at:null, done:false, clipId:null };
+        const b = ready || { id:rid('b'), title:'New scene', purpose:'', setup:'talking', script:'', sourceId:null, shots:[], day:a.day ?? null, at:null, done:false, clipId:null };
         a.beats.push(b); await Store.put('vlogs', v); await V.load(); return b.id;
       };
       V.removeScene = async key => {
@@ -243,7 +246,7 @@
     const st0 = params._st || {};
     let at = st0.at || (params.scene ? [params.scene] : []), view = st0.view || 'covers', open = st0.open || null, saveT = null, dirty = new Set();
     const labels = new Map();                                   /* day → "Fri, Jan 1" */
-    async function dates(){ for(const d of new Set(V.scenes().map(s => s.day))) if(d != null && !labels.has(d)) labels.set(d, await dayText(d)); }
+    async function dates(){ for(const d of new Set(V.scenes().map(s => s.day).concat(V.groups.map(g => g.day)))) if(d != null && !labels.has(d)) labels.set(d, await dayText(d)); }
     const when = sc => sc.day == null ? 'Pick a day' : labels.get(sc.day) + (sc.at ? ' · ' + fmtT(sc.at) : '');
     const sceneNo = sc => V.scenes().indexOf(sc) + 1;
     const nameOf = sc => sc.name || (V.kind === 'clip' && V.scenes().length === 1 ? 'All shots' : 'Scene ' + sceneNo(sc));
@@ -292,14 +295,15 @@
         <button class="sbp-cpic" data-goscene="${esc(sc.key)}" draggable="${wide()}" aria-label="Open scene ${n}, ${esc(nameOf(sc))}">${pic(coverOf(sc.shots))}<span class="sbp-badge">${plural(t.n, 'shot')}</span></button>
         <div class="sbp-bar"><i style="width:${t.n ? Math.round(100 * t.d / t.n) : 0}%"></i></div>
         <div class="sbp-cbody"><div class="sbp-name"><b>${n}</b><input class="sbp-in" data-sf="name" data-k="${esc(sc.key)}" value="${esc(sc.name)}" placeholder="${esc(nameOf(sc))}" aria-label="Name of scene ${n}"><button class="sbp-dots" data-scmenu="${esc(sc.key)}" aria-label="More for scene ${n}">⋯</button></div>
-          <textarea class="sbp-in sbp-desc" rows="1" data-sf="desc" data-k="${esc(sc.key)}" placeholder="What happens in this scene" aria-label="Description of scene ${n}">${esc(sc.desc)}</textarea>
-          <div class="sbp-meta"><button class="sbp-chip${sc.day == null ? ' unset' : ''}" data-when="${esc(sc.key)}">${esc(when(sc))}</button><span>${t.d} of ${t.n} filmed${t.secs ? ' · ' + len(t.secs) : ''}</span></div></div></section>`;
+          <textarea class="sbp-in sbp-desc" rows="1" data-sf="desc" data-k="${esc(sc.key)}" placeholder="${esc(sc.hint || 'What happens in this scene')}" aria-label="Description of scene ${n}">${esc(sc.desc)}</textarea>
+          <div class="sbp-meta"><button class="sbp-chip${sc.day == null ? ' unset' : ''}" data-when="${esc(sc.key)}">${esc(when(sc))}</button>${sc.part && sc.part !== sc.name ? `<span class="sbp-part" title="${esc(sc.hint)}">${esc(sc.part)}</span>` : ''}<span>${t.d} of ${t.n} filmed${t.secs ? ' · ' + len(t.secs) : ''}</span></div></div></section>`;
     }
     function covers(){
       const many = V.groups.filter(g => g.scenes.length).length > 1 || (V.groups.length > 1);
-      return V.groups.map(g => `${many ? `<h2 class="sbp-day">${esc(g.title || 'Scenes')}</h2>` : ''}<div class="sbp-covers">${g.scenes.map(coverCard).join('')}
-        <button class="sbp-add sbp-addsc${many ? ' slim' : ''}" data-addscene="${esc(g.id)}">+ Scene</button></div>`).join('')
-        || `<div class="sbp-covers"><button class="sbp-add sbp-addsc" data-addscene="">+ Scene</button></div>`;
+      return V.groups.map(g => `${many ? `<h2 class="sbp-day">${esc(g.title || 'Scenes')}${g.day != null && g.isDay ? ` <small>${esc(String(labels.get(g.day)).replace(/^\w+, /, ''))}</small>` : ''}</h2>` : ''}${g.isDay ? DayStory.bar(g.act, g.story) : ''}<div class="sbp-covers">${g.scenes.map(coverCard).join('')}
+        <div class="sbp-adds"><button class="sbp-add sbp-addsc${many ? ' slim' : ''}" data-addscene="${esc(g.id)}">+ Scene</button>${V.kind === 'vlog' ? `<button class="sbp-add sbp-addsc${many ? ' slim' : ''}" data-addtpl="${esc(g.id)}">+ From a template</button>` : ''}</div></div>`).join('')
+        + (V.groups.length ? '' : `<div class="sbp-covers"><button class="sbp-add sbp-addsc" data-addscene="">+ Scene</button></div>`)
+        + ((V.missing || []).length ? `<button class="sbp-btn sbp-7" data-adddays>${V.missing.length === 7 ? '+ Add the 7 days' : `+ Add ${V.missing.length === 1 ? esc(V.missing[0]) : 'the other ' + V.missing.length + ' days'}`}</button>` : '');
     }
     function shotCard(f){
       const { s } = f, g = isGroup(s), no = noOf(f), n = kids(s).filter(wordsOf).length;
@@ -514,6 +518,19 @@
       if((v = q('scmenu')) !== undefined) return sceneMenu(V.scenes().find(x => x.key === v));
       if((v = q('addscene')) !== undefined){ await flush(); const k = await V.addScene(v); await V.idle(); changed = true; await dates(); draw();
         const i = el.querySelector(`[data-sf="name"][data-k="${k}"]`); if(i){ i.focus(); i.select(); } return; }
+      if((v = q('addtpl')) !== undefined){
+        await flush(); const g = V.groups.find(x => x.id === v), put = async b => { await V.addScene(v, b); await V.idle(); changed = true; await dates(); draw(); };
+        return DayStory.templates({ title:g.title || V.title, day:g.day, onAdd:put, onBlank:() => put() });
+      }
+      if((v = q('daystory')) !== undefined){
+        await flush(); await V.load(); const g = V.groups.find(x => x.id === v);
+        return DayStory.pick({ title:`${g.title}’s story`, current:g.act.story, act:g.act, onPick:async id => {
+          await flush(); const undo = await DayStory.apply(V.id, v, id); if(!undo) return;
+          changed = true; await reload();
+          U.toastUndo(`${g.title}: ${(V.groups.find(x => x.id === v).story || {}).name}`, async () => { await undo(); await reload(); });
+        } });
+      }
+      if(q('adddays') !== undefined){ await flush(); const n = await DayStory.addDays(V.id); changed = true; await reload(); return U.toast(`${plural(n, 'day')} added`); }
       if((v = q('goshot')) !== undefined){ const f = find(v); if(!f) return; if(isGroup(f.s)) return go([f.sc.key, f.s.id]); open = v; draw(); if(!picOf(f.s) && !e.detail) return; return; }
       if((v = q('edit')) !== undefined){ open = open === v ? null : v; return draw(); }
       if(q('addshot') !== undefined){ const { sc, group } = cur(); const s = addTo(sc, group); save(sc); draw(); return focus(s.id); }
@@ -777,18 +794,18 @@
 
   /* ------------------------------------------------------------ pick a video */
   async function mountHome(el){
-    css();
+    css(); DayStory.css();
     let q = '';
     const done = c => c.stage === 'published' || c.state === 'published';
-    const vlogs = ((await Store.all('vlogs')).values || []).map(v => { const b = (v.acts || []).flatMap(a => a.beats || []); return { k:'vlogId', id:v.id, title:v.title || 'Vlog', sub:v.week ? `Vlog, week ${v.week}` : 'Vlog', wk:v.week || 9999, n:b.length, shots:b.flatMap(x => readShots(x.shots)), old:!!(v.posted || v.postedAt) }; });
+    const vlogs = ((await Store.all('vlogs')).values || []).map(v => { const b = (v.acts || []).flatMap(a => a.beats || []); return { k:'vlogId', id:v.id, title:v.title || 'Vlog', sub:v.week ? `Vlog, week ${v.week}` : 'Vlog', wk:v.week || 9999, n:b.length, line:b.some(x => x.fn) ? { scenes:b.map(x => ({ fn:x.fn })) } : null, shots:b.flatMap(x => readShots(x.shots)), old:!!(v.posted || v.postedAt) }; });
     const clips = ((await Store.all('clips')).values || []).filter(c => !done(c)).map(c => ({ k:'clipId', id:c.id, title:c.title || 'Untitled clip', sub:['Clip', c.channel].filter(Boolean).join(' · '), at:c.createdAt || 0, n:((c.plan || {}).beats || []).length || 1, shots:readShots(Array.isArray(c.shotList) ? c.shotList : c.shots) }));
     const wk = await Data.currentWeek().catch(() => 1);
     vlogs.sort((a, b) => (a.wk < wk) - (b.wk < wk) || a.wk - b.wk); clips.sort((a, b) => b.at - a.at);
-    const card = x => `<button class="sh-card" data-k="${x.k}" data-id="${esc(x.id)}">${pic(coverOf(x.shots))}<b>${esc(x.title)}</b><small>${esc(x.sub)} · ${plural(x.n, 'scene')}, ${plural(tally(x.shots).n, 'shot')}</small></button>`;
+    const card = x => `<button class="sh-card" data-k="${x.k}" data-id="${esc(x.id)}">${coverOf(x.shots) || !x.line ? pic(coverOf(x.shots)) : `<span class="sbp-pic none sh-arc">${DayStory.curve(x.line, '86%', '70%')}</span>`}<b>${esc(x.title)}</b><small>${esc(x.sub)} · ${plural(x.n, 'scene')}, ${plural(tally(x.shots).n, 'shot')}</small></button>`;
     const body = () => { const f = l => l.filter(x => !q || (x.title + ' ' + x.sub).toLowerCase().includes(q)); const a = f(vlogs), b = f(clips).slice(0, 120);
-      return (a.length ? `<h2 class="sbp-day">Vlogs</h2><div class="sh-grid">${a.map(card).join('')}</div>` : '') + (b.length ? `<h2 class="sbp-day">Clips and series episodes</h2><div class="sh-grid">${b.map(card).join('')}</div>` : '') || `<div class="empty"><b>${q ? 'Nothing by that name' : 'No videos yet'}</b>${q ? 'Try another word.' : 'Start one with New clip, or make a vlog in Content.'}</div>`; };
-    el.innerHTML = Screens.bar({ title:'Storyboard', actions:'<button class="btn-sm accent" data-new>+ New clip</button>' })
-      + '<div class="view"><div class="sh-top"><input class="sh-q" type="search" placeholder="Find a video" aria-label="Find a video"><button class="btn-sm" data-day>Shoot day</button></div><div class="sh-body"></div></div>';
+      return (a.length ? `<h2 class="sbp-day">Vlogs</h2><div class="sh-grid">${a.map(card).join('')}</div>` : '') + (b.length ? `<h2 class="sbp-day">Clips and series episodes</h2><div class="sh-grid">${b.map(card).join('')}</div>` : '') || `<div class="empty"><b>${q ? 'Nothing by that name' : 'No videos yet'}</b>${q ? 'Try another word.' : 'Start one with New vlog or New clip.'}</div>`; };
+    el.innerHTML = Screens.bar({ title:'Storyboard' })
+      + '<div class="view"><div class="sh-news"><button class="sh-new go" data-newvlog><b>+ New vlog</b><small>A week, 7 days</small></button><button class="sh-new" data-new><b>+ New clip</b><small>One short video</small></button></div><div class="sh-top"><input class="sh-q" type="search" placeholder="Find a video" aria-label="Find a video"><button class="btn-sm" data-day>Shoot day</button></div><div class="sh-body"></div></div>';
     const box = el.querySelector('.sh-body');
     const draw = () => { box.innerHTML = body(); ShotList.fillPics(box); };
     draw();
@@ -798,6 +815,7 @@
       const c = e.target.closest('[data-k]');
       if(c) return Screens.push('story-page', { [c.dataset.k]:c.dataset.id, onChange:() => {} });
       if(e.target.closest('[data-day]')) return Screens.push('story-day', {});
+      if(e.target.closest('[data-newvlog]')) return Screens.push('story-new', { onChange:again });
       if(e.target.closest('[data-new]')) App.sheet(`<h2 style="margin:0 0 12px">New clip</h2><div class="field"><label for="sh-t">What is it called?</label><input id="sh-t" type="text" placeholder="Morning coffee"></div>
         <div class="sheetcta"><button class="btn-primary" data-ok>Start its storyboard</button><button class="btn-ghost" data-no>Cancel</button></div>`, sh => {
         const i = sh.querySelector('#sh-t'); setTimeout(() => i.focus(), 60);
@@ -861,6 +879,9 @@
   .sbp-add{min-height:180px;border:2px dashed #4A453A;border-radius:var(--r);background:transparent;color:#B5AF9F;font-size:16px}
   .sbp-add:hover{border-color:var(--orange);color:var(--cream)}
   .sbp-addsc.slim{min-height:84px}
+  .sbp-adds{display:flex;gap:8px}.sbp-adds .sbp-add{flex:1 1 0;min-width:0;padding:0 8px}.sbp-7{margin:24px 0 0}
+  .sbp-day small{margin-left:4px;font-family:var(--body,inherit);font-weight:400;font-size:14px;color:#B5AF9F}
+  .sbp-part{padding:3px 8px;border-radius:var(--r);background:#3A2A1A;color:#FDB37E}
   .sbp-scene{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-start;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
   .sbp-scpic{flex:0 0 216px;width:216px;border-radius:var(--r)}
   .sbp-scb{flex:1 1 300px;min-width:0}.sbp-scb .sbp-desc{font-size:15px}
@@ -926,6 +947,8 @@
   .sd-foot{flex:0 0 auto;padding:12px 16px calc(var(--sab) + 16px);border-top:1px solid var(--line);background:var(--bg)}.sd-foot button{display:block;width:100%;max-width:760px;margin:0 auto}
   .sd-strip{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:11px 14px;border:1px solid var(--streak-border);border-radius:var(--r);background:var(--surface-1);color:var(--cream);font:inherit;text-align:left;cursor:pointer}
   .sd-strip > span:first-child{flex:1;min-width:0}.sd-strip b{display:block;${RH};font-size:16px}.sd-strip small{font-size:13.5px;color:#B5AF9F}.sd-go{padding:8px 14px;border-radius:var(--r);background:var(--orange);color:#151515;font-weight:700}
+  .sh-news{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:560px;margin:0 0 16px}.sh-new{min-height:76px;padding:11px 14px;border:1px solid #454036;border-radius:var(--r);background:var(--surface-1);color:var(--cream);font:inherit;text-align:left;cursor:pointer}.sh-new b{display:block;${RH};font-size:19px}.sh-new small{font-size:14px;color:#CFC7B3}.sh-new.go{background:var(--orange);border-color:var(--orange);color:#151515}.sh-new.go small{color:#151515}
+  .sh-arc{display:flex;align-items:center;justify-content:center}
   .sh-top{display:flex;gap:10px;margin:0 0 18px}.sh-top .btn-sm{height:44px;flex:0 0 auto}.sh-q{flex:0 1 440px;min-width:0;height:44px;box-sizing:border-box;padding:0 13px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-1);color:var(--cream);font:inherit;font-size:16px}.sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px 14px}
   .sh-card{padding:0 0 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-1);color:var(--cream);font:inherit;text-align:left;cursor:pointer;overflow:hidden}.sh-card:hover{border-color:var(--orange)}
   .sh-card b{display:block;margin:9px 11px 2px;font-size:15px;line-height:1.3}.sh-card small{display:block;margin:0 11px;font-size:13px;color:#B5AF9F}
