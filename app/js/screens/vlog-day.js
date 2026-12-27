@@ -102,7 +102,7 @@
       /* one deliberately on another date is fine; it should just be visible */
       const offDay = act.day ? seqs.filter(b => b.day && b.day !== act.day).length : 0;
 
-      el.innerHTML = Screens.bar({ kicker:v.title || 'Vlog', title:act.title }) + `
+      el.innerHTML = Screens.bar({ kicker:v.title || 'Vlog', title:act.title, actions:'<button class="btn-sm" data-storyboard title="This day on one page: a cover per scene, and the shots inside">Storyboard</button>' }) + `
         <div class="view">
           <div class="pagehead"><h1 class="page-title">${esc(act.title)}</h1></div>
           <p class="hintline" style="margin:0 0 12px">${seqs.length
@@ -327,6 +327,7 @@
     el.addEventListener('click', async e => {
       /* the Steps + Shot page block handles its own taps (screens/task.js) */
       if(e.target.closest && e.target.closest('.tk-host')) return;
+      if(e.target.closest('[data-storyboard]')) return Screens.push('story-page', { vlogId:v.id, actId:act.id, onChange: async () => { await load(); render(); } });
       const tm = e.target.closest('[data-seqtime]');
       if(tm){
         const b = (act.beats || []).find(x => x.id === tm.dataset.seqtime);

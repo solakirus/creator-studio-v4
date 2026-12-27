@@ -30,6 +30,7 @@
   const GRACE = DAY;                          /* a fresh copy is never swept */
   const MAX_BYTES = 30 * 1024 * 1024;         /* bigger than this doesn't travel (sync sends one record per request at most) */
   const STORE = 'task-frames';
+  const MINE = 'My storyboard';               /* the library storyframes.js files its pictures under */
   const UID = /^(db:li_[A-Za-z0-9_]+|h:[^|]+\|.+)$/;
 
   const now = () => (global.TaskFrames && global.TaskFrames._now) ? global.TaskFrames._now() : Date.now();   /* tests move the clock */
@@ -123,10 +124,16 @@
   async function keep(want){
     if(!global.MediaLib) return { copied:0, tooBig:0, missing:0 };
     /* the phone's Library is copies of the laptop's: it never makes copies for the others */
-    if(MediaLib.phone && MediaLib.phone()) return { copied:0, tooBig:0, missing:0 };
     want = want || await wanted();
     const have = new Set((await keptList()).map(r => r.uid));
-    const need = [...want].filter(u => !have.has(u));
+    let need = [...want].filter(u => !have.has(u));
+    /* …except a picture made here for the storyboard (a photo, a sketch, a Swipe
+       File cover): no other device has it, so it has to go out from this one */
+    if(MediaLib.phone && MediaLib.phone()){
+      const mine = [];
+      for(const u of need){ const r = u.startsWith('db:') ? await Store.get('lib-items', u.slice(3)).catch(() => null) : null; if(r && r.library === MINE) mine.push(u); }
+      need = mine;
+    }
     if(!need.length) return { copied:0, tooBig:0, missing:0 };
     let lib;
     try { lib = await MediaLib.load(); } catch(e){ return { copied:0, tooBig:0, missing:need.length }; }

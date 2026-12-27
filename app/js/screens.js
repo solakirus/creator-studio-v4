@@ -50,6 +50,11 @@
     return true;
   }
 
+  /* A screen with levels of its own (the storyboard page: a group, its scene,
+     the covers) steps back through them before it closes: it puts a function
+     on its element that returns true when it had a level to leave. */
+  function stepBack(){ const top = stack[stack.length - 1]; try { return !!(top && top.el._stepBack && top.el._stepBack()); } catch(e){ return false; } }
+
   /* Re-run whatever is on top, in place. Backing out of a screen that changed
      something used to leave the screen underneath showing what it had drawn
      before — the tab views get re-mounted by the shell, but a pushed screen
@@ -88,7 +93,7 @@
     if(e.target.closest('[data-pop]')) pop();
   });
   document.addEventListener('keydown', e => {
-    if(e.key === 'Escape' && depth()) pop();
+    if(e.key === 'Escape' && depth() && !stepBack()) pop();
   });
 
   /* Run a registered screen inside an element that is not a pushed screen —
@@ -101,5 +106,5 @@
     return true;
   }
 
-  global.Screens = { register, push, pop, replace, depth, bar, mountInto, topId, onChange, refreshTop };
+  global.Screens = { register, push, pop, replace, depth, bar, mountInto, topId, onChange, refreshTop, stepBack };
 })(window);

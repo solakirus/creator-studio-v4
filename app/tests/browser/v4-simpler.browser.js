@@ -132,7 +132,7 @@ const head = s => console.log(`\n— ${s} —`);
     await p.evaluate(() => { while (Screens.depth && Screens.depth()) Screens.pop(); });
     await p.waitForTimeout(250);
   }
-  ok(tiles && tiles.length === 8, 'eight tiles', tiles && tiles.length);
+  ok(tiles && tiles.length === 9, 'nine tiles', tiles && tiles.length);
   ok(!dead.length, 'every Tools tile opens its screen', dead.join(', '));
 
   head('errors');

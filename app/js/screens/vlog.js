@@ -790,6 +790,7 @@
         actions:`<button class="btn-sm" data-plan-claude='${esc(JSON.stringify({ kind:'vlog', extend:{ kind:'vlog', id:v.id }, week:v.week, title:v.title || '',
             idea:[v.title, v.weeklyChallenge ? 'This week\'s challenge: ' + v.weeklyChallenge : '', v.skill ? 'Skill: ' + v.skill : ''].filter(Boolean).join('\n') }))}'
             title="Plan this episode's days, sequences and shots with Claude">✦ Plan</button>
+        <button class="btn-sm" data-a="storyboard" title="The whole episode on one page: a cover per scene, and the shots inside">Storyboard</button>
         <span class="modetog">
           <button data-a="mode-plan" aria-pressed="${mode==='plan'}">Plan</button>
           <button data-a="mode-week" aria-pressed="false" title="Shoot mode through today's sequences, one after another">▶ Shoot today</button>
@@ -1207,7 +1208,8 @@
     /* v4: Edit — the whole episode in one line (editline.js) */
     function renderEdit(){
       el.innerHTML = Screens.bar({ kicker:v.week ? `Vlog ${v.week}` : 'Vlog builder', title:v.title,
-        actions:`<span class="modetog">
+        actions:`<button class="btn-sm" data-a="storyboard" title="The whole episode on one page: a cover per scene, and the shots inside">Storyboard</button>
+        <span class="modetog">
           <button data-a="mode-plan" aria-pressed="false">Plan</button>
           <button data-a="mode-week" aria-pressed="false" title="Shoot mode through today's sequences, one after another">▶ Shoot today</button>
           <button data-a="mode-outline" aria-pressed="true">Edit</button>
@@ -1245,7 +1247,8 @@
       const byAct = v.acts.map(a => ({ act:a, items:a.beats.map(b => ({ act:a, beat:b })) }));
 
       el.innerHTML = Screens.bar({ kicker:v.week ? `Vlog ${v.week}` : 'Vlog builder', title:v.title,
-        actions:`<span class="modetog">
+        actions:`<button class="btn-sm" data-a="storyboard" title="The whole episode on one page: a cover per scene, and the shots inside">Storyboard</button>
+        <span class="modetog">
           <button data-a="mode-plan" aria-pressed="true">Plan</button>
           <button data-a="mode-week" aria-pressed="false" title="Shoot mode through today's sequences, one after another">▶ Shoot today</button>
           <button data-a="mode-outline" aria-pressed="false">Edit</button>
@@ -1452,7 +1455,8 @@
       const mineLeft = mine.filter(x => !x.beat.done);
 
       el.innerHTML = Screens.bar({ kicker:v.week ? `Vlog ${v.week}` : 'Vlog builder', title:v.title,
-        actions:`<span class="modetog">
+        actions:`<button class="btn-sm" data-a="storyboard" title="The whole episode on one page: a cover per scene, and the shots inside">Storyboard</button>
+        <span class="modetog">
           <button data-a="mode-plan" aria-pressed="false">Plan</button>
           <button data-a="mode-week" aria-pressed="false" title="Shoot mode through today's sequences, one after another">▶ Shoot today</button>
           <button data-a="mode-outline" aria-pressed="false">Edit</button>
@@ -2090,6 +2094,7 @@
       if(a2.dataset.a === 'mode-plan'){ mode = 'plan'; return render(); }
       if(a2.dataset.a === 'mode-outline'){ mode = 'outline'; return render(); }
       if(a2.dataset.a === 'mode-week') return shootToday();
+      if(a2.dataset.a === 'storyboard') return Screens.push('story-page', { vlogId:v.id, onChange: async () => { await load(); render(); } });
       if(a2.dataset.a === 'wprev'){ weekOffset--; return renderWeek(); }
       if(a2.dataset.a === 'wnext'){ weekOffset++; return renderWeek(); }
       if(a2.dataset.a === 'addact'){

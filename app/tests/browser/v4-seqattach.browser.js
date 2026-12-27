@@ -43,11 +43,11 @@ const top = '.screen:last-child';
     ok(s[1].seq && s[1].seq.slots.map(x => x.text).join() === 'Shoes on,Chalk up,Squat wide,Rack it', 'a template page is copied in as the shot’s sequence');
     ok(/Sequence · 4 shots/.test(await p.textContent(`${top} [data-sbseq="1"]`)), 'the card shows it: ▦ Sequence · 4 shots');
     await p.screenshot({ path: path.join(out, `seq-${name}.png`) });
-    /* shoot mode: shot 2, then the 4 inside it, then shot 3 */
+    /* shoot mode: the 4 shots inside shot 2 (it is a folder for them), then shot 3 */
     await p.click(`${top} [data-sbshoot="1"]`); await p.waitForTimeout(1500);
     const seen = [];
     for(let k = 0; k < 6; k++){ seen.push(((await p.textContent('.sr-k').catch(() => '')) + ' ' + (await p.textContent('.sr-t').catch(() => ''))).replace(/\s+/g, ' ').trim()); await p.click('[data-next]').catch(() => {}); await p.waitForTimeout(450); }
-    ok(/Warm up/.test(seen[0]) && /Shoes on/.test(seen[1]) && /Rack it/.test(seen[4]) && /Leave/.test(seen[5]), 'shoot mode: the shot, each shot inside it, then the next shot', seen.map(x => x.slice(0, 34)).join(' → '));
+    ok(/2a.*Shoes on/.test(seen[0]) && /2d.*Rack it/.test(seen[3]) && /Leave/.test(seen[4]), 'shoot mode: each shot inside it, then the next shot', seen.map(x => x.slice(0, 34)).join(' → '));
     await p.evaluate(() => Screens.pop()); await p.waitForTimeout(800);
     /* the blank one opens to be filled */
     await p.click(`${top} [data-sbmkseq="2"]`); await p.waitForTimeout(800);

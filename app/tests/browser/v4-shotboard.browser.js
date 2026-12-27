@@ -95,7 +95,7 @@ const top = '.screen:last-child';
     const bs2 = v.acts[0].beats[0].shots;
     ok(bs2[1].done && bs2[1].framing === 'Medium' && bs2[1].text === 'Warm up' && bs2[0].text === 'Walk in the door' && bs2[0].tr && bs2[0].tr.n === 'J-cut', 'ticking a card keeps the shot type and THEN', JSON.stringify(bs2.map(s => [s.text, s.framing, s.done, s.tr && s.tr.n])));
 
-    /* shoot mode: shot 1, its sequence's parts, then shot 2 */
+    /* shoot mode: the shots inside shot 1 (it is a folder for them), then shot 2 */
     await p.evaluate(async () => {
       const v = await Store.get('vlogs', 'v1'); const b = v.acts[0].beats[0];
       const q = Notebook.copyNew(Notebook.stepsPage('Walk in the door'));
@@ -106,9 +106,9 @@ const top = '.screen:last-child';
     });
     await p.waitForSelector('.sr-k', { timeout: 6000 }).catch(() => {}); await p.waitForTimeout(600);
     const order = [];
-    for(let k = 0; k < 5; k++){ order.push((await p.textContent('.sr-k')).trim().split(' · ').slice(0, 2).join(' · ')); await p.click('[data-next]').catch(() => {}); await p.waitForTimeout(250); }
-    ok(/^Shot 1$/.test(order[0]) && /^Shot 1\.1 · part 1 of 3/.test(order[1]) && /^Shot 1\.3/.test(order[3]) && /^Shot 2/.test(order[4]), 'shoot mode: shot 1, then the 3 shots inside it, then shot 2', order.join(' → '));
-    await p.click('.sr-dots [data-go="1"]'); await p.waitForTimeout(300);
+    for(let k = 0; k < 4; k++){ order.push((await p.textContent('.sr-k')).trim().split(' · ').slice(0, 2).join(' · ')); await p.click('[data-next]').catch(() => {}); await p.waitForTimeout(250); }
+    ok(/^Shot 1a · part 1 of 3/.test(order[0]) && /^Shot 1c/.test(order[2]) && /^Shot 2/.test(order[3]), 'shoot mode: the 3 shots inside shot 1, then shot 2', order.join(' → '));
+    await p.click('.sr-dots [data-go="0"]'); await p.waitForTimeout(300);
     ok(/Hand on the handle/.test(await p.textContent('.sr-t')), 'a part shows its own words');
     await p.screenshot({ path: path.join(out, `sb-shoot-${name}.png`) });
     await p.click('[data-got]'); await p.waitForTimeout(900);

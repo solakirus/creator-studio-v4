@@ -65,6 +65,8 @@
     if(x.location) o.location = String(x.location);
     if(x.bank) o.bank = String(x.bank);
     if(+x.doneAt > 0) o.doneAt = +x.doneAt;
+    /* v4: the picture that stands for its scene on the storyboard page */
+    if(x.cover) o.cover = true;
     /* v4: the shots inside this one (a notebook page — the Storyboard's ▦ task
        sequence), so shoot mode can go through them after it */
     if(x.seq && Array.isArray(x.seq.slots) && x.seq.slots.length) o.seq = x.seq;
@@ -91,9 +93,13 @@
     P.slots = list.slice(0, max).map(s => ({ item:s.item || '', tone:'', text:lineOf(s), role:s.role || '', note:s.note || '', done:!!s.done }));
     t.page = P;
     delete t.pageOff;
-    const keep = (t.subs || []).filter(s2 => s2 && s2.shot == null && !list.some(s => lineOf(s) === s2.t || s.text === s2.t));
-    t.subs = list.slice(0, max).map((s, i) => extras({ t:lineOf(s), done:!!s.done, shot:i, pg:1, ...(s.note ? { note:s.note } : {}) }, s))
-      .concat(list.slice(max).map(s => extras({ t:lineOf(s), done:!!s.done }, s)), keep);
+    const keep = (t.subs || []).filter(s2 => s2 && s2.shot == null && !s2.over && !list.some(s => lineOf(s) === s2.t || s.text === s2.t));
+    /* sid: which shot a step is (its name can change); nm/fr/mv: its words on
+       their own, for shoot mode. A shot past the page's last spot is a step
+       marked `over`, with its frame on the step. */
+    const own = s => ({ sid:s.id, ...(s.text ? { nm:s.text } : {}), ...(s.framing ? { fr:s.framing } : {}), ...(s.movement ? { mv:s.movement } : {}), ...(s.note ? { note:s.note } : {}) });
+    t.subs = list.slice(0, max).map((s, i) => extras({ t:lineOf(s), done:!!s.done, shot:i, pg:1, ...own(s) }, s))
+      .concat(list.slice(max).map(s => extras({ t:lineOf(s), done:!!s.done, over:true, ...own(s), ...(s.item ? { frame:s.item } : {}), ...(s.role ? { role:s.role } : {}) }, s)), keep);
     if(global.TaskPages) TaskPages.match(t);
     return t;
   }
@@ -253,14 +259,15 @@
   /* ------------------------------------------------------------ hosts */
   /* page + steps → a plain shot list, in page order, then the other steps */
   function fromTask(t){
-    const out = [], P = t.page, subs = t.subs || [];
+    const out = [], P = t.page, subs = t.subs || [], seen = new Set();
+    const idOf = x => { const id = x && x.sid; if(!id || seen.has(id)) return {}; seen.add(id); return { id }; };
     const n = P && Array.isArray(P.slots) ? P.slots.length : 0;
     for(let i = 0; i < n; i++){
       const sl = P.slots[i] || {}, mine = subs.filter(x => x.shot === i);
-      out.push(extras({ text:sl.text || '', role:sl.role || '', item:sl.item || '', note:(mine[0] || {}).note || sl.note || '',
+      out.push(extras({ ...idOf(mine[0]), text:sl.text || '', role:sl.role || '', item:sl.item || '', note:(mine[0] || {}).note || sl.note || '',
         done:mine.length ? mine.every(x => x.done) : !!sl.done }, mine[0] || sl));
     }
-    subs.filter(x => !(x.shot != null && x.shot >= 0 && x.shot < n)).forEach(x => out.push(extras({ text:x.t || '', note:x.note || '', role:'', item:'', done:!!x.done }, x)));
+    subs.filter(x => !(x.shot != null && x.shot >= 0 && x.shot < n)).forEach(x => out.push(extras({ ...idOf(x), text:x.t || '', note:x.note || '', role:x.role || '', item:x.frame || '', done:!!x.done }, x)));
     return out;
   }
   /* what a shot list looks like, so a change made elsewhere is noticed */
@@ -315,13 +322,13 @@
      carries (framing, movement, the lines said over it, its task sequence)
      is kept from the shot of the same words — saving the steps doesn't strip
      a plan's detail. Shared by every host. */
-  const KEEP = ['framing', 'movement', 'editNote', 'seq', 'location', 'bank', 'dev', 'doneAt'];
+  const KEEP = ['cover', 'desc', 'framing', 'movement', 'editNote', 'seq', 'location', 'bank', 'dev', 'doneAt'];
   function restore(old, list){
     const was = (old || []).map(x => x == null ? null : typeof x === 'string' ? norm([x])[0] : { ...x, ...(norm([x])[0] || {}) }).filter(Boolean);
     return list.map(s => {
       const t = String(s.text || '').toLowerCase();
       /* the page writes a shot as "Grinder — Close-up — Push in" (lineOf) */
-      const o = was.find(x => x.text && x.text.toLowerCase() === t) || was.find(x => x.text && lineOf(x).toLowerCase() === t);
+      const o = (s.id && was.find(x => x.id === s.id)) || was.find(x => x.text && x.text.toLowerCase() === t) || was.find(x => x.text && lineOf(x).toLowerCase() === t);
       if(!o) return s;
       const m = { ...s };
       if(lineOf(o).toLowerCase() === t && o.text.toLowerCase() !== t){ m.text = o.text; m.framing = o.framing; m.movement = o.movement; }
@@ -405,6 +412,63 @@
         if(global.Data && Data.invalidate) Data.invalidate();
       }
     };
+  }
+
+  /* ------------------------------------------------------------ ticks and tasks
+     A sequence or clip on your days is a task holding its own copy of the
+     shots. Two ways it stays in step with the plan:
+       mirrorTicks(t)    a tick made on the task goes onto the plan's shot
+       refreshTask(...)  a change to the plan goes onto the task, keeping its ticks */
+  const same = (sh, x) => x.sid ? x.sid === sh.id : [sh.text, lineOf(sh)].some(w => String(w || '').toLowerCase() === String(x.t || '').toLowerCase() && w);
+  const steps = t => (t.subs || []).filter(x => x.shot != null || x.over);
+  function takeTicks(shots, t, or){
+    let changed = false;
+    const set = (o, v) => { v = or ? !!o.done || !!v : !!v; if(!!o.done !== v){ o.done = v; changed = true; } };
+    const used = new Set();
+    (shots || []).forEach(sh => {
+      if(!sh || typeof sh !== 'object') return;
+      const x = steps(t).find(y => !used.has(y) && same(sh, y));
+      if(!x) return;
+      used.add(x);
+      set(sh, x.done);
+      const a = sh.seq && sh.seq.slots, b = x.seq && x.seq.slots;
+      if(a && b) a.forEach((sl, k) => { const y = sl.id ? b.find(z => z.id === sl.id) : b[k]; if(y) set(sl, y.done); });
+    });
+    return changed;
+  }
+  async function mirrorTicks(t){
+    if(!t) return;
+    try {
+      if(t.vlogId && t.beatId){
+        const v = await Store.get('vlogs', t.vlogId);
+        for(const a of (v && v.acts) || []) for(const b of a.beats || []) if(b.id === t.beatId && takeTicks(b.shots, t)){ b.shotsSig = ''; await Store.put('vlogs', v); }
+      } else if(t.clipId){
+        const c = await Store.get('clips', t.clipId);
+        if(c && Array.isArray(c.shotList) && takeTicks(c.shotList, t)){ c.shotsSig = ''; await Data.saveClip(c); }
+      }
+    } catch(e){ console.warn('ticks', e); }
+  }
+  async function refreshTask(id, shots, o){
+    const t = id ? await Store.get('tasks', id).catch(() => null) : null;
+    if(!t) return null;
+    const list = norm(JSON.parse(JSON.stringify(shots || [])));
+    const fields = t.page && t.page.fields, name = t.page && t.page.name;
+    if(o.title) t.title = o.title;
+    if('day' in o && o.day != null) t.day = o.day;
+    if('at' in o) t.at = o.at || null;
+    t.page = null;
+    if(!list.length) t.subs = (t.subs || []).filter(x => x.shot == null && !x.over);
+    else {
+      toTask(t, list, o.name || o.title);
+      if(t.page && fields) t.page.fields = { ...t.page.fields, ...fields };
+      if(t.page && name) t.page.name = name;
+      if(Array.isArray(t.shots)) t.shots = [];     /* the old stills by position: the frames are on the page now */
+    }
+    if(Array.isArray(o.beatNames) && o.beatNames.length) t.beatNames = o.beatNames.slice();
+    if((t.subs || []).length){ const all = t.subs.every(x => x.done); if(all && t.view === 'todo') t.view = 'done'; else if(!all && t.view === 'done') t.view = 'todo'; }
+    await Store.put('tasks', t);
+    if(global.Data && Data.invalidate) Data.invalidate('tasks');
+    return t;
   }
 
   /* ------------------------------------------------------------ the drop-down
@@ -500,6 +564,6 @@
     return Screens.mountInto('task', container, { host:h, embedded:true, onChange });
   }
 
-  global.ShotList = { LINE_KINDS, extras, restore, board, hostBeat, hostClip, hostVideo, embed, counts, dropChip, fillDrop, wireDrops, toggleDrop, fromTask, toTask, copyPage, putOnDay, daySheet, norm, texts, frames, lineOf,
+  global.ShotList = { takeTicks, mirrorTicks, refreshTask, LINE_KINDS, extras, restore, board, hostBeat, hostClip, hostVideo, embed, counts, dropChip, fillDrop, wireDrops, toggleDrop, fromTask, toTask, copyPage, putOnDay, daySheet, norm, texts, frames, lineOf,
     fromTplShot, stripHTML, thumbHTML, fillPics, css, moving, setMoving, motionBtn, applyMotion };
 })(window);

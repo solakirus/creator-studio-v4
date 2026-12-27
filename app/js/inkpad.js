@@ -80,6 +80,7 @@
       <div class="ink-page"><canvas class="ink-cv" aria-label="Writing area"></canvas></div>
       <button type="button" class="ink-more">+ More room</button>`;
 
+    if(opts.fixed){ ink.H = opts.fixed; host.querySelector('.ink-more').hidden = true; }
     const page = host.querySelector('.ink-page');
     const cv = host.querySelector('.ink-cv');
     const g = cv.getContext('2d');
@@ -158,7 +159,7 @@
       pid = null;
       if(cur){
         const maxY = Math.max(...cur.p.filter((v, i) => i % 3 === 1));
-        if(maxY > ink.H - 80){ ink.H += 300; fit(); }      /* the page grows as you write down it */
+        if(!opts.fixed && maxY > ink.H - 80){ ink.H += 300; fit(); }      /* the page grows as you write down it */
         cur = null; redraw(); changed();
       }
     };
@@ -188,7 +189,7 @@
       if(a === 'undo' && undo.length){ ink.strokes = JSON.parse(undo.pop()); redraw(); changed(); }
       if(a === 'clear' && ink.strokes.length){
         if(opts.confirm && !opts.confirm('Clear the whole page?')) return;
-        undo.push(JSON.stringify(ink.strokes)); ink.strokes = []; ink.H = 600; fit(); changed();
+        undo.push(JSON.stringify(ink.strokes)); ink.strokes = []; if(!opts.fixed) ink.H = 600; fit(); changed();
       }
     });
     host.querySelector('.ink-size').addEventListener('change', e => { size = e.target.value; });
@@ -237,5 +238,5 @@
     document.head.appendChild(st);
   }
 
-  global.InkPad = { mount, preview, toPNG, isEmpty, css, blank };
+  global.InkPad = { mount, paint:draw, preview, toPNG, isEmpty, css, blank };
 })(window);

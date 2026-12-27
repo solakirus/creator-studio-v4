@@ -80,6 +80,18 @@
     toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
   }
 
+  /* the same, with an Undo button for a few seconds */
+  function toastUndo(msg, undo){
+    toast(msg);
+    const el = document.querySelector('.toast');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-undo'; b.textContent = 'Undo';
+    b.addEventListener('click', e => { e.stopPropagation(); clearTimeout(toastTimer); el.classList.remove('on'); undo(); }, { once:true });
+    el.appendChild(b);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 7000);
+  }
+
   /* Day numbers are how things are stored, but a date is what people think in.
      These render a date field and convert between the two. */
   async function dayField(id, day){
@@ -198,6 +210,6 @@
   }
 
   global.U = { stableId,
-    taskId, DOW, DOW_N, DOW_FULL, dayGrid, wireDayGrid, readDayGrid, daysLabel, slug, pad, hash, generatedArt, ICON, toast, dayField, wireDayField, readDayField,
+    taskId, DOW, DOW_N, DOW_FULL, dayGrid, wireDayGrid, readDayGrid, daysLabel, slug, pad, hash, generatedArt, ICON, toast, toastUndo, dayField, wireDayField, readDayField,
     esc, midnight, isoOf, onHold };
 })(window);

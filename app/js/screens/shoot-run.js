@@ -67,13 +67,26 @@
         /* a spot with no frame: an episode shot's Reference Library still, if it has one */
         const sh = !sl.item && (t.shots || [])[i];
         const ref = sh ? (sh.angles || []).flatMap(a => a.refIds || [])[0] : null;
-        const main = { i, item:sl.item || '', ref:ref || null, role:sl.role || '', text:sl.text || `Shot ${i + 1}`, note:step.note || sl.note || '', done:!!step.done, lines, beat, vref:step.vref && step.vref.url ? step.vref : null };
+        const own = step.nm && global.ShotList && ShotList.lineOf && ShotList.lineOf({ text:step.nm, framing:step.fr, movement:step.mv }) === (sl.text || '');
+        const main = { i, desc:step.desc || '', spec:own ? specOf(step.fr, step.mv, step.secs) : specOf('', '', step.secs), item:sl.item || '', ref:ref || null, role:sl.role || '', text:(own ? step.nm : sl.text) || `Shot ${i + 1}`, note:step.note || sl.note || '', done:!!step.done, lines, beat, vref:step.vref && step.vref.url ? step.vref : null };
         /* v4: a shot with a task sequence inside it (the Storyboard's ▦):
-           the shot, then each of its parts, then on to the next shot */
-        const parts = step.seq && Array.isArray(step.seq.slots) ? step.seq.slots : [];
-        return [main].concat(parts.map((p, j) => ({ i, j, of:parts.length, parent:main.text, item:p.item || '', ref:null, role:p.role || '',
-          text:p.text || `${main.text} · part ${j + 1}`, note:p.note || '', done:!!p.done, lines:[], beat })));
-      }).flat();
+           a folder for the shots inside it, so those are what gets filmed
+           (Kris, 27 Dec 2026), then on to the next shot. Empty spots are
+           skipped; a sequence that is all empty is still just the shot. */
+        const parts = partsOf(step);
+        if(!parts.length) return [main];
+        return parts.map(({ p, j }, n) => ({ i, j, n, of:parts.length, parent:main.text, item:p.item || '', ref:null, role:p.role || '',
+          text:p.text || `${main.text} · part ${n + 1}`, desc:p.desc || '', spec:specOf(p.framing, p.movement, p.secs), note:p.note || '', done:!!p.done || !!step.done,
+          lines:(p.lines || []).filter(l => String(l.t || '').trim()), beat, vref:(p.vref && p.vref.url ? p.vref : main.vref) }));
+      }).flat().concat((t.subs || []).filter(x => x.over).map((x, k) => {
+        /* past the page's last spot (a page holds 14) */
+        const i = t.page.slots.length + k;
+        const main = { i, item:x.frame || '', ref:null, role:x.role || '', text:x.nm || x.t || `Shot ${i + 1}`, desc:x.desc || '', spec:specOf(x.fr, x.mv, x.secs), note:x.note || '',
+          done:!!x.done, lines:(x.lines || []).filter(l => String(l.t || '').trim()), beat:names.length && x.beat != null ? names[x.beat] || '' : '', vref:x.vref && x.vref.url ? x.vref : null };
+        const parts = partsOf(x);
+        return parts.length ? parts.map(({ p, j }, n) => ({ ...main, j, n, of:parts.length, parent:main.text, item:p.item || '', role:p.role || '', text:p.text || `${main.text} · part ${n + 1}`,
+          desc:p.desc || '', spec:specOf(p.framing, p.movement, p.secs), note:p.note || '', done:!!p.done || !!x.done, lines:(p.lines || []).filter(l => String(l.t || '').trim()) })) : [main];
+      }).flat());
     }
     /* steps: an episode sequence's shots keep their Reference Library stills on
        t.shots[i].angles[].refIds — the first one is the shot's frame */
@@ -84,6 +97,14 @@
         lines:(s2.lines || []).filter(l => String(l.t || '').trim()), beat:'' };
     });
   }
+
+  const specOf = (f, m, s) => [f, m, +s > 0 ? s + 's' : ''].filter(x => x && x !== '—').join(' · ');
+  /* the shots inside a step that hold something, with where each one sits */
+  const partsOf = step => (step && step.seq && Array.isArray(step.seq.slots) ? step.seq.slots : []).map((p, j) => ({ p, j })).filter(x => x.p && (x.p.text || x.p.item));
+  /* the steps standing for shot i: its page spot's, or the i-th past the page */
+  const stepsFor = (t, i) => { const n = t.page && Array.isArray(t.page.slots) ? t.page.slots.length : 0;
+    return i < n || !n ? (t.subs || []).filter(x => x.shot === i) : [(t.subs || []).filter(x => x.over)[i - n]].filter(Boolean); };
+  const settle = t => { if((t.subs || []).length && t.subs.every(x => x.done)) t.view = 'done'; else if(t.view === 'done') t.view = 'todo'; };
 
   /* tick one shot — the same rule as the task screen: a page spot ticks the
      steps standing for it; every step ticked makes the task done */
@@ -102,27 +123,34 @@
     } catch(e){}
     await Store.put('tasks', t);
     if(global.Data && Data.invalidate) Data.invalidate('tasks');
+    /* and onto the storyboard's shot */
+    if(global.ShotList && ShotList.mirrorTicks) await ShotList.mirrorTicks(t);
     return t;
   }
   function applyDone(t, i, v, k, j, dev){
     /* a part of a shot's task sequence: ticked on that sequence's page */
     if(!k && j != null){
-      (t.subs || []).forEach(s2 => { if(s2.shot === i && s2.seq && s2.seq.slots && s2.seq.slots[j]){ s2.seq.slots[j].done = v; if(v && dev && !s2.seq.slots[j].dev) s2.seq.slots[j].dev = dev; } });
+      stepsFor(t, i).forEach(s2 => { const sl = s2.seq && s2.seq.slots; if(!sl || !sl[j]) return;
+        if(s2.done && !v) sl.forEach(x => { x.done = true; });      /* it was ticked as a whole: only this one comes off */
+        sl[j].done = v; if(v && dev && !sl[j].dev) sl[j].dev = dev;
+        /* the shot itself is done when everything inside it is */
+        s2.done = partsOf(s2).every(x => x.p.done);
+        if(s2.shot != null && t.page && t.page.slots && t.page.slots[i]) t.page.slots[i].done = s2.done; });
+      settle(t);
       return t;
     }
     /* v4: what it was shot on — the device chip in shoot mode — on a shot that has none yet */
     if(!k && v && dev){
-      if(t.page && Array.isArray(t.page.slots) && t.page.slots.length) (t.subs || []).forEach(s2 => { if(s2.shot === i && !s2.dev) s2.dev = dev; });
+      if(t.page && Array.isArray(t.page.slots) && t.page.slots.length) stepsFor(t, i).forEach(s2 => { if(!s2.dev) s2.dev = dev; });
       else if(t.subs && t.subs[i] && !t.subs[i].dev) t.subs[i].dev = dev;
     }
     if(k){ const P = pageAt(t, k); if(P && P.slots && P.slots[i]) P.slots[i].done = v; return t; }
     if(t.page && Array.isArray(t.page.slots) && t.page.slots.length){
       if(global.TaskPages) TaskPages.match(t);
-      (t.subs || []).forEach(s2 => { if(s2.shot === i) s2.done = v; });
+      stepsFor(t, i).forEach(s2 => { s2.done = v; });
       if(t.page.slots[i]) t.page.slots[i].done = v;
     } else if(t.subs && t.subs[i]) t.subs[i].done = v;
-    if((t.subs || []).length && t.subs.every(x => x.done)) t.view = 'done';
-    else if(t.view === 'done') t.view = 'todo';
+    settle(t);
     return t;
   }
 
@@ -152,6 +180,7 @@
   .sr-cap{padding:12px 16px 4px;background:#151515;border-top:1px solid #2F2C26}
   .sr-k{font-family:var(--display),sans-serif;font-weight:900;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#FB6900;margin:0}
   .sr-t{font-family:var(--display),sans-serif;font-weight:900;font-size:clamp(22px,4.6vw,40px);line-height:1.12;margin:4px 0 0}
+  .sr-desc{font-size:clamp(16px,2.4vw,20px);line-height:1.35;margin:6px 0 0}
   .sr-note{color:#969185;font-size:15px;margin:6px 0 0}
   .sr-next{display:flex;align-items:center;gap:10px;margin:10px 0 0;color:#969185;font-size:13.5px;min-height:44px}
   .sr-next .th{width:36px;height:44px;flex:0 0 36px;border-radius:3px;overflow:hidden;background:#27241F}
@@ -188,10 +217,10 @@
   .sr-all small{display:block;font-size:12.5px;color:#969185;margin-top:2px;font-weight:400}
   .sr-all .sr-go small{color:#151515aa}
   .sr-all button{height:auto;min-height:52px;padding:8px 16px}
-  @media (max-width:520px){ .sr-skip span{display:none}
+  @media (max-width:520px){ .sr-skip span{display:none} }
 .sr-voice{width:42px;height:42px;flex:0 0 42px;border:1px solid #ffffff33;border-radius:var(--r,4px);background:#00000066;color:#969185;display:flex;align-items:center;justify-content:center;padding:0}
 .sr-voice svg{width:19px;height:19px}
-.sr-voice.on{color:#FB6900;border-color:#FB690088} }
+.sr-voice.on{color:#FB6900;border-color:#FB690088}
   @media (min-width:900px){ .sr-lines{margin:10px -28px 0;padding:16px 28px} }
   @media (min-width:900px){ .sr-cap{padding:14px 28px 6px} .sr-bar{grid-template-columns:90px minmax(240px,420px) 90px;justify-content:center} }`;
 
@@ -206,11 +235,12 @@
   }
   function applyFrame(t, i, uid, k, j){
     if(!k && j != null){
-      (t.subs || []).forEach(s2 => { if(s2.shot === i && s2.seq && s2.seq.slots && s2.seq.slots[j]) s2.seq.slots[j].item = uid || ''; });
+      stepsFor(t, i).forEach(s2 => { if(s2.seq && s2.seq.slots && s2.seq.slots[j]) s2.seq.slots[j].item = uid || ''; });
       return t;
     }
     if(k){ const P = pageAt(t, k); if(P && P.slots && P.slots[i]) P.slots[i].item = uid || ''; return t; }
     if(t.page && Array.isArray(t.page.slots) && t.page.slots[i]) t.page.slots[i].item = uid || '';
+    else if(t.page && (t.page.slots || []).length) stepsFor(t, i).forEach(s2 => { s2.frame = uid || ''; });
     else if(t.subs && t.subs[i]) t.subs[i].frame = uid || '';
     return t;
   }
@@ -249,7 +279,7 @@
        "next task" is the next sequence, and › past the last shot goes on to it */
     const Q = Array.isArray(params.queue) && params.queue.length ? params.queue : null;
     const qi = Q ? Math.max(0, +params.qi || 0) : 0;
-    const qParams = (k, extra) => { const x = Q[k]; return { ...(x.id ? { id:x.id } : { host:ShotList.hostBeat(x.vlogId, x.beatId) }), queue:Q, qi:k, onChange:params.onChange, ...(extra || {}) }; };
+    const qParams = (k, extra) => { const x = Q[k]; return { ...(x.id ? { id:x.id } : { host:ShotList.hostBeat(x.vlogId, x.beatId) }), queue:Q, qi:k, no:x.no, onChange:params.onChange, ...(extra || {}) }; };
     if(Q) nextTask = Q[qi + 1] ? { title:Q[qi + 1].title, q:qi + 1 } : null;
     else await findNext();
     /* the episode's guiding light (guidelight.js): the video you're styling it after */
@@ -279,7 +309,7 @@
       el.querySelector('[data-x]').onclick = () => Screens.pop(); return; }
     function firstOpen(){ const k = shots.findIndex(s => !s.done); return k < 0 ? 0 : k; }
     /* params.at is a shot on the page; its parts (if any) come after it */
-    const atShot = params.at != null ? shots.findIndex(x => x.i === +params.at && x.j == null) : -1;
+    const atShot = params.at != null ? shots.findIndex(x => x.i === +params.at && (params.part == null || x.j === +params.part)) : -1;
     let at = atShot >= 0 ? atShot : params.atEnd ? Math.max(0, shots.length - 1) : firstOpen();
     let clean = false, allShown = false;
     /* the script: see the shot first, then reveal its lines. Stays open or shut
@@ -317,16 +347,21 @@
     const nextAfter = k => { for(let j = 1; j <= shots.length; j++){ const n = (k + j) % shots.length; if(!shots[n].done) return n; } return -1; };
 
     /* a shot's number: 2, or 2.3 for the third part of shot 2's sequence */
-    const num = x => x.j != null ? `${x.i + 1}.${x.j + 1}` : String(x.i + 1);
+    const num = x => x.j != null ? `${x.i + 1}.${x.n + 1}` : String(x.i + 1);
+    /* the same numbers the storyboard page shows: scene 2, shot 2.3, 2.3b
+       inside it (params.no is the scene's number; without it, 3 and 3b) */
+    const base = params.base ? +params.base : 0;
+    const tag = x => `${params.no ? params.no + '.' : ''}${x.i + 1 - base}${x.j != null ? String.fromCharCode(97 + x.n % 26) : ''}`;
 
     /* ---- callouts: the shot, said out loud (js/voice.js) ---- */
     const voiceOK = () => !!(global.Voice && Voice.enabled() && Voice.prefs().calls !== 'off');
     const callsOn = () => voiceOK() && Voice.prefs().calls === 'auto';
     const VC = s2 => global.Voice ? Voice.clean(s2) : String(s2 || '');
     /* "Shot 5 of 9, wide: coffee pour." / "Shot 2, part 3 of 4: …" */
+    const mainN = () => new Set(shots.map(y => y.i)).size;
     const shotWords = x => {
-      const main = shots.filter(y => y.j == null).length;
-      const head = x.j != null ? `Shot ${x.i + 1}, part ${x.j + 1} of ${x.of}` : `Shot ${x.i + 1} of ${main}`;
+      const main = mainN();
+      const head = x.j != null ? `Shot ${x.i + 1}, part ${x.n + 1} of ${x.of}` : `Shot ${x.i + 1} of ${main}`;
       const left = shots.filter(y => !y.done).length;
       return `${head}${x.role ? ', ' + VC(x.role) : ''}: ${VC(x.text)}.${x.note ? ' ' + VC(x.note) + '.' : ''}` +
         (left > 0 && left <= 3 && !x.done ? ` ${left === 1 ? 'Last one.' : left + ' to go.'}` : '');
@@ -367,19 +402,21 @@
         ${more ? `<div class="sr-pages"><button data-pgprev aria-label="Previous page" ${pi <= 0 ? 'disabled' : ''}>‹</button>
           <span>Page ${pi + 1} of ${pages.length} · <b>${esc(pageName(t, pg))}</b></span>
           <button data-pgnext aria-label="Next page" ${pi >= pages.length - 1 ? 'disabled' : ''}>›</button></div>` : ''}
-        <div class="sr-dots">${shots.map((x, k) => `<i class="${x.done ? 'done' : ''}${k === at ? ' on' : ''}${x.j != null ? ' part' : ''}" data-go="${k}" title="Shot ${num(x)}"></i>`).join('')}</div>
-        <div class="sr-pic" data-pic>${m ? picHTML(m) : `<div class="sr-none"><b>${num(s)}</b>No reference frame for this shot</div>`}
+        <div class="sr-dots">${shots.map((x, k) => `<i class="${x.done ? 'done' : ''}${k === at ? ' on' : ''}${x.j != null ? ' part' : ''}" data-go="${k}" title="Shot ${tag(x)}"></i>`).join('')}</div>
+        <div class="sr-pic" data-pic>${m ? picHTML(m) : `<div class="sr-none"><b>${tag(s)}</b>No reference frame for this shot</div>`}
           ${s.done ? '<span class="sr-taken">✓ Taken</span>' : ''}
           ${at === 0 && global.StarPick ? '<span class="sr-holdtip">Tap: clean view · Hold: swap the frame</span>' : ''}</div>
         <div class="sr-cap">
-          <p class="sr-k">Shot ${num(s)}${s.j != null ? ` · part ${s.j + 1} of ${s.of} · ${esc(s.parent)}` : ''}${s.role ? ' · ' + esc(s.role) : ''}${s.beat ? ' · ' + esc(s.beat) : ''}</p>
+          <p class="sr-k">Shot ${tag(s)}${s.j != null ? ` · part ${s.n + 1} of ${s.of} · ${esc(s.parent)}` : ''}${s.role ? ' · ' + esc(s.role) : ''}${s.beat ? ' · ' + esc(s.beat) : ''}</p>
           <p class="sr-t">${esc(s.text)}</p>
+          ${s.desc ? `<p class="sr-desc">${esc(s.desc)}</p>` : ''}
+          ${s.spec ? `<p class="sr-note">${esc(s.spec)}</p>` : ''}
           ${s.note ? `<p class="sr-note">${esc(s.note)}</p>` : ''}
           ${guides.length ? GuideLight.shootButton(guides) : ''}
           ${s.vref && global.RefClip ? `<button class="sr-tw sr-vref" data-vref title="${esc(s.vref.n || 'Play just that section')}">▶ Reference · ${esc(RefClip.site(s.vref.url))} · ${esc(RefClip.label(s.vref))}</button>` : ''}
           ${s.lines.length ? `<button class="sr-tw${scriptOpen ? ' on' : ''}" data-script aria-expanded="${scriptOpen}">${TW} ${scriptOpen ? 'Hide the script' : `Script for this shot · ${s.lines.length} line${s.lines.length === 1 ? '' : 's'}`}</button>
             ${scriptOpen ? `<div class="sr-lines">${s.lines.map(l => `<div class="sr-line"><i class="${l.k || 'vo'}">${KIND[l.k] || 'VO'}</i><span>${esc(l.t)}</span></div>`).join('')}</div>` : ''}` : ''}
-          <div class="sr-next">${nx >= 0 && nx !== at ? `${mn ? `<span class="th">${picHTML(mn, true)}</span>` : ''}<span>Up next · <b>${num(shots[nx])}. ${esc(shots[nx].text)}</b>${shots[nx].j === 0 ? ` · ▦ ${shots[nx].of} inside shot ${shots[nx].i + 1}` : ''}${at === shots.length - 1 && pi < pages.length - 1 ? ` · › for ${esc(pageName(t, pages[pi + 1]))}` : ''}</span>`
+          <div class="sr-next">${nx >= 0 && nx !== at ? `${mn ? `<span class="th">${picHTML(mn, true)}</span>` : ''}<span>Up next · <b>${tag(shots[nx])} ${esc(shots[nx].text)}</b>${shots[nx].n === 0 ? ` · ▦ ${shots[nx].of} inside shot ${shots[nx].i + 1}` : ''}${at === shots.length - 1 && pi < pages.length - 1 ? ` · › for ${esc(pageName(t, pages[pi + 1]))}` : ''}</span>`
             : op != null ? `<span>Then the next page · <b>${esc(pageName(t, op))}</b></span>`
             : doneN === shots.length ? '<span>Every shot is taken</span>' : '<span>This is the last one left</span>'}</div>
         </div>
@@ -498,7 +535,7 @@
     await render();
     /* where you start: the task, how far along, the shot in front of you */
     if(!params.quietStart){
-      const doneN = shots.filter(x => x.done).length, main = shots.filter(y => y.j == null).length;
+      const doneN = shots.filter(x => x.done).length, main = mainN();
       if(doneN === shots.length) say(`${VC(t.title)}. Every shot is already taken.`);
       else sayAt(`${VC(t.title)}. ${main} shot${main === 1 ? '' : 's'}${doneN ? `, ${doneN} done` : ''}.`);
     }

@@ -141,7 +141,7 @@
                  ones get their own row, the ones still to add share a row */
               const seqSet = global.Notebook && nseq, refSet = global.RefClip && s.vref && s.vref.url;
               const seqRow = seqSet ? `<div class="sb-seqrow"><button class="sb-seq" data-sbseq="${i}" title="Open the shots inside this one">▦ Sequence · ${nseq} shot${nseq === 1 ? '' : 's'}${s.seq.slots.some(x => x.item) ? ` · ${s.seq.slots.filter(x => x.item).length} with frames` : ''}</button>
-                  ${A.host ? `<button class="lv-btn sm ghost" data-sbshoot="${i}" title="Shoot mode from this shot: it, then the shots inside it, then the next">▶</button>` : ''}
+                  ${A.host ? `<button class="lv-btn sm ghost" data-sbshoot="${i}" title="Shoot mode from here: the shots inside it, then the next one">▶</button>` : ''}
                   <button class="lv-btn sm ghost" data-sbunseq="${i}" title="Take the sequence off (back to one picture)" aria-label="Take the sequence off">✕</button></div>` : '';
               const got = refSet && s.vref.clip;
               const refRow = refSet ? `<div class="rc-chip"><button class="rc-play" data-sbvplay="${i}" title="${got ? 'Play the grabbed copy' : 'Play just that section'}">${got && s.vref.gif ? `<span class="rc-gif" data-slpic="${esc(s.vref.gif)}"></span>` : '▶ '}Reference · ${esc(RefClip.site(s.vref.url))} · ${esc(RefClip.label(s.vref))}${got ? ' · grabbed' : ''}</button>
@@ -396,7 +396,7 @@
     });
 
     /* a sequence for a shot: a blank 9-shot page (the default), or a copy of
-       one of your template pages — shoot mode runs the shot, then each shot
+       one of your template pages — shoot mode runs each shot
        inside it, then the next shot on the storyboard */
     async function seqSheet(i){
       const s = shots[i];
@@ -411,7 +411,7 @@
         }
       } catch(e){}
       App.sheet(`<h2 style="margin:0 0 4px">A sequence inside “${esc(name)}”</h2>
-        <p class="hintline" style="margin:0 0 12px">Shoot mode goes to this shot, through every shot inside it, then on to the next one.</p>
+        <p class="hintline" style="margin:0 0 12px">This shot becomes a folder: shoot mode films every shot inside it, then goes on to the next one.</p>
         <button class="vt-pick sb-seqopt" data-seqblank><b>▦ Blank 9-shot page</b><small>Nine spots to fill — frames, words, a tick for each</small></button>
         ${opts.length ? `<p class="lv-group" style="margin:14px 0 6px">Or one of your template pages</p>
           ${opts.map((o2, k) => `<button class="vt-pick sb-seqopt" data-seqtpl="${k}"><b>${esc(o2.t)} · ${esc(o2.p)}</b><small>${o2.n} shot${o2.n === 1 ? '' : 's'}</small></button>`).join('')}`

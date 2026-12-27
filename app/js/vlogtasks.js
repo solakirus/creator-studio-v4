@@ -44,7 +44,7 @@
       };
       /* v4: the shots go on as a shot page too — frames, shoot mode, the
          phone — the same as a task made from a template */
-      if(global.ShotList && b.page){ task.subs = []; ShotList.copyPage(task, b); }
+      if(global.ShotList && b.page && b.shotsSig !== ''){ task.subs = []; ShotList.copyPage(task, b); }
       else if(global.ShotList && task.subs.length) ShotList.toTask(task, b.shots, b.title);
       await Store.put('tasks', task);
       b.taskId = task.id;

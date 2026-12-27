@@ -467,7 +467,8 @@
 
       const pi = parts.findIndex(x => x.id === clip.id);
       el.innerHTML = Screens.bar({ kicker:seriesRec ? 'Series · ' + esc(seriesRec.title || '') : 'Clip', title:TAB_NAME[tab],
-        actions:`<button class="btn-sm" data-a="aidraft" aria-label="Draft the empty parts of the plan with AI" title="Draft with AI">✦</button>
+        actions:`<button class="btn-sm" data-a="storyboard" title="The whole clip on one page: a cover per beat, and the shots inside">Storyboard</button>
+                  <button class="btn-sm" data-a="aidraft" aria-label="Draft the empty parts of the plan with AI" title="Draft with AI">✦</button>
                   <button class="btn-sm" data-a="open">Details</button>` }) + `
       <div class="view">
         <div class="cp-head">
@@ -1141,9 +1142,10 @@
         });
         return;
       }
+      if(a.dataset.a === 'storyboard'){ await flushClip(); return Screens.push('story-page', { clipId:clip.id, onChange: async () => { await load(); render(); } }); }
       if(a.dataset.a === 'toshoot'){
         const t = await ShotList.daySheet({ taskId:clip.shootTaskId, title:clip.title || 'Clip', shots:shotList(),
-          page:clip.page || null, subs:clip.subs || [], pageFrom:clip.pageFrom || null, morePages:clip.morePages,
+          page:clip.shotsSig === '' ? null : clip.page || null, subs:clip.subs || [], pageFrom:clip.pageFrom || null, morePages:clip.morePages,
           note:clip.plan.hook || '', beatNames:clip.plan.beats, extra:{ clipId:clip.id, channel:clip.channel || null } });
         if(t === undefined) return;
         clip.shootTaskId = t ? t.id : null;

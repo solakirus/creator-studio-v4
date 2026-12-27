@@ -55,7 +55,7 @@ const head = s => console.log(`\n— ${s} —`);
   ok(s.skip, '⏭ Next task is up top');
   await p.click('[data-next]'); await p.waitForTimeout(300); await p.click('[data-next]'); await p.waitForTimeout(400);
   s = await S();
-  ok(/Up next · 1\. Alarm off · › for Coffee close-ups/.test(s.next), 'on a page\'s last shot it says › goes to the next page', s.next);
+  ok(/Up next · 1 Alarm off · › for Coffee close-ups/.test(s.next), 'on a page\'s last shot it says › goes to the next page', s.next);
   await p.click('[data-next]'); await p.waitForTimeout(500);
   s = await S();
   ok(s.pages.startsWith('Page 2 of 2') && s.t === 'Pour' && s.n === '1 / 2', '› past the last shot goes on to page 2', `${s.pages} · ${s.t}`);

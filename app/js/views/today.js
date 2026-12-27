@@ -198,6 +198,7 @@
     </div>
 
     <div id="habitStrip"></div>
+    <div id="shootStrip"></div>
 
     <div class="segrow" role="tablist">
       ${['todo','done','skipped'].map(v => `
@@ -398,6 +399,7 @@
      changes. */
   function renderList(){
     drawList();
+    if(global.StoryPage) StoryPage.decorateToday(root.querySelector('#shootStrip'), day).catch(e => console.warn('Shoot day unavailable', e));
     if(global.HabitsUI) HabitsUI.decorate(root, tasks, day).catch(e => console.warn('Habits unavailable', e));
   }
 

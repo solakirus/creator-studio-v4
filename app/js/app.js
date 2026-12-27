@@ -7,6 +7,7 @@
     { name:"Nutrition",  a:"#4B8A57", b:"#234A2A", d:"M12 8c0-3 2-5 5-5 0 3-2 5-5 5zM12 8c-3.5 0-6 2.5-6 6.5S8.5 22 12 22s6-3.5 6-7.5S15.5 8 12 8z" },
     { name:"Program", a:"#B4533A", b:"#5E2418", d:"M4 5h16v15H4zM8 3v4M16 3v4M4 10h16M7 14h3M7 17h7M13 14h4" },
     { name:"Shots", a:"#3C7FA8", b:"#1D4460", d:"M2.5 6h13v12h-13zM15.5 10.5L21.5 7.5v9l-6-3M6 12h5" },
+    { name:"Storyboard", a:"#C4613A", b:"#4A2413", d:"M3 4.5h8v6H3zM13 4.5h8v6h-8zM3 13.5h8v6H3zM13 13.5h8v6h-8z" },
     { name:"Quick Capture", a:"#C05A2A", b:"#6B2D10", d:"M12 5v14M5 12h14" },
     { name:"Notes",      a:"#3F6FA0", b:"#1E3A58", d:"M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5" },
     { name:"Insights",   a:"#4B8A57", b:"#234A2A", d:"M4 19V9M9.5 19V5M15 19v-7M20.5 19v-11M3 19h18" },
@@ -49,7 +50,8 @@
     /* Draft: plan one idea with Claude, then import it (views/draft.js) */
     const draft = { id:'draft', label:'Draft', view:() => global.ViewDraft,
       icon:'<path d="M11 2.5l1.9 5.1 5.1 1.9-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9zM18.5 13.5l.95 2.55 2.55.95-2.55.95-.95 2.55-.95-2.55-2.55-.95 2.55-.95z"/>' };
-    TABS.push(draft, plan, content, { id:'settings', label:'Settings', screen:'settings',
+    TABS.push(draft, plan, { id:'storyboard', label:'Storyboard', screen:'story-home',
+      icon:'<path d="M3 4h8.2v7H3zM12.8 4H21v7h-8.2zM3 13h8.2v7H3zM12.8 13H21v7h-8.2z"/>' }, content, { id:'settings', label:'Settings', screen:'settings',
       icon:'<path fill-rule="evenodd" d="M10.3 2.6h3.4l.5 2.6 1.7.9 2.4-1.2 2.4 2.4-1.2 2.4.8 1.8 2.6.5v3.4l-2.6.5-.8 1.8 1.2 2.4-2.4 2.4-2.4-1.2-1.7.9-.5 2.6h-3.4l-.5-2.6-1.7-.9-2.4 1.2-2.4-2.4 1.2-2.4-.8-1.8-2.6-.5v-3.4l2.6-.5.8-1.8-1.2-2.4 2.4-2.4 2.4 1.2 1.7-.9zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/>' });
     document.documentElement.classList.add('planner');
     document.title = 'Creator Studio Planner';
@@ -241,6 +243,7 @@
       nutrition:'nutrition-home',
       program:'program',
       shots:'shots-console',
+      storyboard:'story-home',
       'quick-capture':'quick-capture',
       notes:'notes',
       insights:'insights',
@@ -358,7 +361,7 @@
     const sheet = sheetEl();
     if(sheet && sheet.classList.contains('open')){ closeSheet(); return true; }
     if(toolsOpen()){ setTools(false); return true; }
-    if(Screens.depth && Screens.depth()){ Screens.pop(); return true; }
+    if(Screens.depth && Screens.depth()){ if(!(Screens.stepBack && Screens.stepBack())) Screens.pop(); return true; }
     if(current && current !== HOME){ go(HOME); return true; }
     return false;
   }
